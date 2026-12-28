@@ -6,6 +6,7 @@ import {
   CloudUpload,
   Coffee,
   Copy,
+  ExternalLink,
   Link2,
   Lock,
   Megaphone,
@@ -68,8 +69,15 @@ interface SimpleModeViewProps {
 }
 
 type SimpleTab = 'menus' | 'costs' | 'promo';
-type SimpleAdMode = 'none' | 'manual10' | 'auto32';
+type SimpleAdBidMode = 'safe10' | 'auto32';
 type CatalogSubView = 'pricing' | 'barista';
+
+const TIKTOK_AEZS_URL = 'https://www.tiktok.com/@aezs.tk/video/7535792974836321544';
+const BUDGET_ORDER_ESTIMATES: Record<200 | 300 | 500, { estOrdersPerDay: number; weeklyRange: string }> = {
+  200: { estOrdersPerDay: 6, weeklyRange: '39–47 บิล/สัปดาห์' },
+  300: { estOrdersPerDay: 9, weeklyRange: '58–71 บิล/สัปดาห์' },
+  500: { estOrdersPerDay: 15, weeklyRange: '97–119 บิล/สัปดาห์' },
+};
 
 export function SimpleModeView({
   metricsList,
@@ -100,13 +108,13 @@ export function SimpleModeView({
   const [selectedCategory, setSelectedCategory] = useState<MenuCategory | 'all'>('all');
   const [openRecipeId, setOpenRecipeId] = useState<string | null>(null);
 
-  // Simple Tab 3 ("ลองลดราคา / ยิงแอด") state
-  const [simMenuId, setSimMenuId] = useState<string>('thai_tea_iced');
-  const [simPrice, setSimPrice] = useState<number>(55);
-  const [simDiscountPct, setSimDiscountPct] = useState<number>(15);
-  const [simAdMode, setSimAdMode] = useState<SimpleAdMode>('manual10');
-  const [simCupsPerOrder, setSimCupsPerOrder] = useState<1 | 2>(1);
-  const [showTips, setShowTips] = useState<boolean>(false);
+  // Simple Tab 3 ("ยิงแอด Grab") state — 3-button instant calculator calibrated to @aezs.tk
+  const [adBudgetCap, setAdBudgetCap] = useState<200 | 300 | 500>(300);
+  const [adCupsPerOrder, setAdCupsPerOrder] = useState<1 | 2>(1);
+  const [adBidMode, setAdBidMode] = useState<SimpleAdBidMode>('safe10');
+  const [showExtraDiscount, setShowExtraDiscount] = useState<boolean>(false);
+  const [extraDiscountPct, setExtraDiscountPct] = useState<0 | 10 | 15 | 20>(0);
+  const [showStepGuide, setShowStepGuide] = useState<boolean>(true);
 
   const effectiveGpRate = getEffectiveGpRate(settings.gpPercent, settings.vatOnGpPercent);
   const netReceiveRate = getNetReceiveRate(settings);
@@ -146,66 +154,80 @@ export function SimpleModeView({
       .filter((g) => g.items.length > 0);
   }, [catalogSourceList, selectedCategory, categoryCounts]);
 
-  const selectedMetrics = useMemo(
-    () =>
-      metricsList.find((m) => m.menu.id === simMenuId) ??
-      activeMetricsList[0] ??
-      metricsList[0],
-    [metricsList, activeMetricsList, simMenuId]
-  );
+  // Instant All-Menu GrabAds Plan (calibrated directly to @aezs.tk clip + shop data)
+  const adPlan = useMemo(() => {
+    const adMenus = activeMetricsList.length > 0 ? activeMetricsList : metricsList;
+    const discFrac = extraDiscountPct / 100;
+    const avgPrice = weighted.avgPrice > 0 ? weighted.avgPrice : 45;
+    const avgCost = weighted.avgActiveCost;
+    const avgBill = avgPrice * adCupsPerOrder * (1 - discFrac);
 
-  // Simple Promo + Ad Calculation (plain, crystal-clear math)
-  const simResult = useMemo(() => {
-    if (!selectedMetrics) return null;
-    const cupCost = hiddenCosts.includeHiddenCosts
-      ? selectedMetrics.realTotalCost
-      : selectedMetrics.baselineTotalCost;
-    const listPrice = Math.max(0, simPrice);
-    const discountBaht = listPrice * (simDiscountPct / 100);
-    const customerPaysPerCup = Math.max(0, listPrice - discountBaht);
-    const grabFeePerCup = listPrice * effectiveGpRate;
-    const receiveAfterGrabAndDiscount = listPrice * netReceiveRate - discountBaht;
+    // Exact Baht cap to type under GrabMerchant Step 4 -> "กำหนดเอง" (<= 10% of avg bill)
+    const manualCapBaht = Math.max(4, Math.round(avgBill * 0.1));
+    const cpoPerOrder = adBidMode === 'safe10' ? manualCapBaht : 32;
+    const adPerCup = cpoPerOrder / adCupsPerOrder;
 
-    let adPerOrder = 0;
-    if (simAdMode === 'manual10') {
-      adPerOrder = customerPaysPerCup * simCupsPerOrder * 0.1;
-    } else if (simAdMode === 'auto32') {
-      adPerOrder = 32; // Real warning case from @aezs.tk comments (30-41 baht/order)
-    }
-    const adPerCup = adPerOrder / simCupsPerOrder;
-    const profitPerCup = receiveAfterGrabAndDiscount - cupCost - adPerCup;
+    const { estOrdersPerDay, weeklyRange } = BUDGET_ORDER_ESTIMATES[adBudgetCap];
+    const estDailyAdSpend = Math.min(adBudgetCap, estOrdersPerDay * cpoPerOrder);
 
-    // Recommended safe selling price to keep at least +10 baht/cup profit
-    const targetProfit = 10;
-    const discFrac = simDiscountPct / 100;
-    const adFrac = simAdMode === 'manual10' ? (1 - discFrac) * 0.1 : 0;
-    const fixedAdPerCup = simAdMode === 'auto32' ? 32 / simCupsPerOrder : 0;
-    const denom = netReceiveRate - discFrac - adFrac;
-    const safePrice10 =
-      denom > 0.05 ? Math.ceil((cupCost + fixedAdPerCup + targetProfit) / denom) : null;
+    const freeCreditBaht = 400;
+    const freeOrdersCount = cpoPerOrder > 0 ? Math.floor(freeCreditBaht / cpoPerOrder) : 0;
+    const freeDaysCount =
+      estDailyAdSpend > 0 ? Math.max(1, Math.floor(freeCreditBaht / estDailyAdSpend)) : 0;
+
+    const avgProfitPerCupWithAd =
+      avgPrice * netReceiveRate - avgPrice * discFrac - avgCost - adPerCup;
+    const estDailyProfit = avgProfitPerCupWithAd * adCupsPerOrder * estOrdersPerDay;
+
+    const denom = netReceiveRate - discFrac;
+    const menuRows = adMenus.map((m) => {
+      const cupCost = hiddenCosts.includeHiddenCosts
+        ? m.realTotalCost
+        : m.baselineTotalCost;
+      const discountBaht = m.menu.sellingPrice * discFrac;
+      const profitWithAd =
+        m.menu.sellingPrice * netReceiveRate - discountBaht - cupCost - adPerCup;
+      const safePrice10 =
+        denom > 0.05 ? Math.ceil((cupCost + adPerCup + 10) / denom) : null;
+
+      return {
+        metrics: m,
+        cupCost,
+        profitWithAd,
+        safePrice10,
+      };
+    });
+
+    const safeCount = menuRows.filter((r) => r.profitWithAd >= 0).length;
 
     return {
-      cupCost,
-      listPrice,
-      discountBaht,
-      customerPaysPerCup,
-      grabFeePerCup,
-      receiveAfterGrabAndDiscount,
-      adPerOrder,
+      avgPrice,
+      avgBill,
+      manualCapBaht,
+      cpoPerOrder,
       adPerCup,
-      profitPerCup,
-      isLoss: profitPerCup < 0,
-      safePrice10,
+      estOrdersPerDay,
+      weeklyRange,
+      estDailyAdSpend,
+      freeCreditBaht,
+      freeOrdersCount,
+      freeDaysCount,
+      avgProfitPerCupWithAd,
+      estDailyProfit,
+      menuRows,
+      safeCount,
+      isOverallLoss: avgProfitPerCupWithAd < 0,
     };
   }, [
-    selectedMetrics,
+    activeMetricsList,
+    metricsList,
+    weighted,
     hiddenCosts.includeHiddenCosts,
-    simPrice,
-    simDiscountPct,
-    simAdMode,
-    simCupsPerOrder,
-    effectiveGpRate,
     netReceiveRate,
+    adBudgetCap,
+    adCupsPerOrder,
+    adBidMode,
+    extraDiscountPct,
   ]);
 
   const handleUpdateRecipeLine = (
@@ -352,7 +374,7 @@ export function SimpleModeView({
             }`}
           >
             <Megaphone className="h-5 w-5" />
-            <span>ลองลดราคา / แอด</span>
+            <span>ยิงแอด Grab</span>
           </button>
         </nav>
 
@@ -1167,300 +1189,484 @@ export function SimpleModeView({
           </div>
         )}
 
-        {/* ================= TAB 3: ลองลดราคา / ยิงแอด ================= */}
-        {tab === 'promo' && selectedMetrics && simResult && (
+        {/* ================= TAB 3: ยิงแอด Grab (3-Button Instant Setup per @aezs.tk) ================= */}
+        {tab === 'promo' && (
           <div className="space-y-5">
             {isReadOnly && (
               <div className="flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs font-semibold text-amber-900">
                 <Lock className="h-4 w-4 shrink-0" />
                 <span>
-                  โหมดทดลองคำนวณชั่วคราว — ลองกดปรับราคาและส่วนลดดูได้อิสระโดยไม่แก้ไขข้อมูลจริงของร้าน
+                  โหมดดูและทดลองคำนวณชั่วคราว — กดเทียบงบและค่าแอดได้อิสระโดยไม่แก้ไขข้อมูลจริงของร้าน
                 </span>
               </div>
             )}
-            <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-              {/* Left: Plain Button Controls */}
-              <div className="space-y-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs lg:col-span-7">
-                {/* 1. Pick Drink */}
-                <div>
-                  <label className="block text-sm font-bold text-slate-800">
-                    1. เลือกเมนูที่จะลองคิด
-                  </label>
-                  <select
-                    value={selectedMetrics.menu.id}
-                    onChange={(e) => {
-                      const found = metricsList.find((m) => m.menu.id === e.target.value);
-                      setSimMenuId(e.target.value);
-                      if (found) setSimPrice(found.menu.sellingPrice + 10);
-                    }}
-                    className="mt-2 w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-base font-bold text-slate-900"
-                  >
-                    {(isReadOnly ? activeMetricsList : metricsList).map((m) => (
-                      <option key={m.menu.id} value={m.menu.id}>
-                        {m.menu.name} (ปกติ {m.menu.sellingPrice} บาท)
-                      </option>
-                    ))}
-                  </select>
-                </div>
 
-                {/* 2. List Price */}
-                <div>
-                  <span className="block text-sm font-bold text-slate-800">
-                    2. ตั้งราคาขายบนแอป Grab
-                  </span>
-                  <div className="mt-2 flex items-center gap-2 sm:gap-3 tabular-nums">
-                    <button
-                      type="button"
-                      onClick={() => setSimPrice((p) => Math.max(1, p - 5))}
-                      className="h-12 w-14 shrink-0 rounded-xl border border-slate-300 bg-slate-50 text-lg font-bold hover:bg-slate-100"
-                    >
-                      -5
-                    </button>
-                    <input
-                      type="number"
-                      min={1}
-                      value={simPrice}
-                      onChange={(e) => setSimPrice(Math.max(1, Number(e.target.value) || 1))}
-                      className="h-12 w-full min-w-0 flex-1 rounded-xl border-2 border-slate-300 text-center text-2xl font-extrabold text-slate-900"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setSimPrice((p) => p + 5)}
-                      className="h-12 w-14 shrink-0 rounded-xl border border-slate-300 bg-slate-50 text-lg font-bold hover:bg-slate-100"
-                    >
-                      +5
-                    </button>
-                  </div>
-                </div>
+            {/* CARD 1: 3 Big Button Rows -> Instant GrabMerchant Numbers & Daily Profit */}
+            <section className="space-y-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+              <div>
+                <h2 className="text-base font-extrabold text-slate-900 sm:text-lg">
+                  📣 ตั้งค่ายิงแอด Grab หน้าค้นหา (ตามคลิป @aezs.tk — ปรับให้ปลอดภัยกับร้านน้ำ)
+                </h2>
+                <p className="mt-0.5 text-xs text-slate-500">
+                  กดเลือกแค่ 3 แถวข้างล่าง เว็บจะบอกเลขที่ต้องกรอกในแอป GrabMerchant และเช็กกำไรให้ครบทุกเมนูทันที
+                </p>
+              </div>
 
-                {/* 3. Discount */}
-                <div>
-                  <span className="block text-sm font-bold text-slate-800">
-                    3. ลดราคาให้ลูกค้า (ร้านออกเอง)
-                  </span>
-                  <div className="mt-2 grid grid-cols-4 gap-2 text-sm font-bold">
-                    {[0, 10, 15, 20].map((pct) => (
-                      <button
-                        key={pct}
-                        type="button"
-                        onClick={() => setSimDiscountPct(pct)}
-                        className={`rounded-xl py-3 transition ${
-                          simDiscountPct === pct
-                            ? 'bg-amber-500 text-white shadow-xs'
-                            : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+              {/* Row 1: Daily Budget Cap */}
+              <div>
+                <div className="text-xs font-bold text-slate-700 sm:text-sm">
+                  1. งบสูงสุดต่อวัน (เป็นเพดาน — ถ้าไม่มีออเดอร์จากแอด จ่าย 0 บาท)
+                </div>
+                <div className="mt-2 grid grid-cols-3 gap-2 text-xs font-bold sm:text-sm">
+                  {(
+                    [
+                      { val: 200 as const, label: '200 บ./วัน', sub: 'ขั้นต่ำ' },
+                      { val: 300 as const, label: '300 บ./วัน', sub: 'คลิปแนะนำ ⭐' },
+                      { val: 500 as const, label: '500 บ./วัน', sub: 'เร่งยอด' },
+                    ] as const
+                  ).map((opt) => (
+                    <button
+                      key={opt.val}
+                      type="button"
+                      onClick={() => setAdBudgetCap(opt.val)}
+                      className={`rounded-xl border-2 px-2 py-2.5 text-center transition ${
+                        adBudgetCap === opt.val
+                          ? 'border-emerald-600 bg-emerald-600 text-white shadow-xs'
+                          : 'border-slate-200 bg-slate-50 text-slate-800 hover:bg-slate-100'
+                      }`}
+                    >
+                      <div className="text-sm font-extrabold sm:text-base">{opt.label}</div>
+                      <div
+                        className={`mt-0.5 text-[11px] ${
+                          adBudgetCap === opt.val ? 'text-emerald-100' : 'text-slate-500'
                         }`}
                       >
-                        {pct === 0 ? 'ไม่ลด' : `ลด ${pct}%`}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                {/* 4. Grab Ad Choice */}
-                <div>
-                  <span className="block text-sm font-bold text-slate-800">
-                    4. เปิดโฆษณา Grab หน้าค้นหาไหม?
-                  </span>
-                  <div className="mt-2 grid grid-cols-1 gap-2 text-sm sm:grid-cols-3">
-                    <button
-                      type="button"
-                      onClick={() => setSimAdMode('none')}
-                      className={`rounded-xl border-2 p-3 text-left transition ${
-                        simAdMode === 'none'
-                          ? 'border-slate-900 bg-slate-900 text-white'
-                          : 'border-slate-200 bg-white text-slate-800 hover:bg-slate-50'
-                      }`}
-                    >
-                      <div className="font-bold">ไม่ยิงแอด</div>
-                      <div className="text-xs opacity-75">จ่าย 0 บาท</div>
+                        {opt.sub}
+                      </div>
                     </button>
-
-                    <button
-                      type="button"
-                      onClick={() => setSimAdMode('manual10')}
-                      className={`rounded-xl border-2 p-3 text-left transition ${
-                        simAdMode === 'manual10'
-                          ? 'border-emerald-600 bg-emerald-50 text-emerald-950'
-                          : 'border-slate-200 bg-white text-slate-800 hover:bg-slate-50'
-                      }`}
-                    >
-                      <div className="font-bold">ตั้งเอง 10% ✓</div>
-                      <div className="text-xs text-emerald-700">ปลอดภัย (แนะนำ!)</div>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => setSimAdMode('auto32')}
-                      className={`rounded-xl border-2 p-3 text-left transition ${
-                        simAdMode === 'auto32'
-                          ? 'border-rose-500 bg-rose-50 text-rose-950'
-                          : 'border-slate-200 bg-white text-slate-800 hover:bg-slate-50'
-                      }`}
-                    >
-                      <div className="font-bold">ปล่อยอัตโนมัติ</div>
-                      <div className="text-xs text-rose-600">ระวัง! ~32 บ./บิล</div>
-                    </button>
-                  </div>
-                </div>
-
-                {/* 5. Cups per order */}
-                <div>
-                  <span className="block text-sm font-bold text-slate-800">
-                    5. ลูกค้าสั่งกี่แก้วต่อรอบ?
-                  </span>
-                  <div className="mt-2 grid grid-cols-2 gap-2 text-sm font-bold">
-                    <button
-                      type="button"
-                      onClick={() => setSimCupsPerOrder(1)}
-                      className={`rounded-xl py-3 transition ${
-                        simCupsPerOrder === 1
-                          ? 'bg-slate-900 text-white'
-                          : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-                      }`}
-                    >
-                      สั่ง 1 แก้ว
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setSimCupsPerOrder(2)}
-                      className={`rounded-xl py-3 transition ${
-                        simCupsPerOrder === 2
-                          ? 'bg-indigo-600 text-white'
-                          : 'bg-indigo-50 text-indigo-800 hover:bg-indigo-100'
-                      }`}
-                    >
-                      เซตคู่ 2 แก้ว (ช่วยหารค่าแอด!)
-                    </button>
-                  </div>
+                  ))}
                 </div>
               </div>
 
-              {/* Right: GIANT CRYSTAL-CLEAR ANSWER BOX */}
+              {/* Row 2: Average Cups Per Order */}
+              <div>
+                <div className="text-xs font-bold text-slate-700 sm:text-sm">
+                  2. ลูกค้าสั่งเฉลี่ยกี่แก้วต่อบิล?
+                </div>
+                <div className="mt-2 grid grid-cols-2 gap-2 text-xs font-bold sm:text-sm">
+                  <button
+                    type="button"
+                    onClick={() => setAdCupsPerOrder(1)}
+                    className={`rounded-xl border-2 px-3 py-2.5 text-left transition ${
+                      adCupsPerOrder === 1
+                        ? 'border-slate-900 bg-slate-900 text-white shadow-xs'
+                        : 'border-slate-200 bg-slate-50 text-slate-800 hover:bg-slate-100'
+                    }`}
+                  >
+                    <div className="text-sm font-extrabold">สั่ง 1 แก้ว / บิล</div>
+                    <div
+                      className={`mt-0.5 text-[11px] ${
+                        adCupsPerOrder === 1 ? 'text-slate-300' : 'text-slate-500'
+                      }`}
+                    >
+                      ยอดบิลเฉลี่ย ~{Math.round(adPlan.avgPrice)} บ.
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setAdCupsPerOrder(2)}
+                    className={`rounded-xl border-2 px-3 py-2.5 text-left transition ${
+                      adCupsPerOrder === 2
+                        ? 'border-indigo-600 bg-indigo-600 text-white shadow-xs'
+                        : 'border-indigo-200 bg-indigo-50/70 text-indigo-950 hover:bg-indigo-100'
+                    }`}
+                  >
+                    <div className="text-sm font-extrabold">เซตคู่ 2 แก้ว / บิล ⭐</div>
+                    <div
+                      className={`mt-0.5 text-[11px] ${
+                        adCupsPerOrder === 2 ? 'text-indigo-100' : 'text-indigo-700'
+                      }`}
+                    >
+                      ช่วยหารค่าแอดลงครึ่งหนึ่ง!
+                    </div>
+                  </button>
+                </div>
+              </div>
+
+              {/* Row 3: Grab Step 4 Bid Mode */}
+              <div>
+                <div className="text-xs font-bold text-slate-700 sm:text-sm">
+                  3. ค่าแอดต่อออเดอร์ (ขั้นที่ 4 ในแอป GrabMerchant — จุดสำคัญที่สุด!)
+                </div>
+                <div className="mt-2 grid grid-cols-1 gap-2 text-xs font-bold sm:grid-cols-2 sm:text-sm">
+                  <button
+                    type="button"
+                    onClick={() => setAdBidMode('safe10')}
+                    className={`rounded-xl border-2 px-3.5 py-3 text-left transition ${
+                      adBidMode === 'safe10'
+                        ? 'border-emerald-600 bg-emerald-50 text-emerald-950 shadow-xs'
+                        : 'border-slate-200 bg-white text-slate-800 hover:bg-slate-50'
+                    }`}
+                  >
+                    <div className="text-sm font-extrabold text-emerald-800">
+                      ✅ กำหนดเอง ไม่เกิน 10% (แนะนำ!)
+                    </div>
+                    <div className="mt-0.5 text-[11px] font-medium text-emerald-700">
+                      ล็อกเพดาน {adPlan.manualCapBaht} บ./บิล (เฉลี่ย{' '}
+                      {(adPlan.manualCapBaht / adCupsPerOrder).toFixed(2)} บ./แก้ว)
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setAdBidMode('auto32')}
+                    className={`rounded-xl border-2 px-3.5 py-3 text-left transition ${
+                      adBidMode === 'auto32'
+                        ? 'border-rose-500 bg-rose-50 text-rose-950 shadow-xs'
+                        : 'border-slate-200 bg-white text-slate-800 hover:bg-slate-50'
+                    }`}
+                  >
+                    <div className="text-sm font-extrabold text-rose-700">
+                      ⚠️ ปล่อยอัตโนมัติ (แบบในคลิป)
+                    </div>
+                    <div className="mt-0.5 text-[11px] font-medium text-rose-600">
+                      ในคอมเมนต์โดนเก็บ ~30–41 บ./บิล (ลองกดดูผลได้!)
+                    </div>
+                  </button>
+                </div>
+              </div>
+
+              {/* GIANT CRYSTAL-CLEAR ANSWER STRIP */}
               <div
-                className={`flex flex-col justify-between rounded-2xl border-2 p-6 shadow-xs lg:col-span-5 ${
-                  simResult.isLoss
+                className={`rounded-2xl border-2 p-4 sm:p-5 ${
+                  adPlan.isOverallLoss
                     ? 'border-rose-400 bg-rose-50'
                     : 'border-emerald-400 bg-emerald-50'
                 }`}
               >
-                <div>
+                <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="flex items-center gap-2.5">
-                    {simResult.isLoss ? (
-                      <XCircle className="h-9 w-9 shrink-0 text-rose-600" />
+                    {adPlan.isOverallLoss ? (
+                      <XCircle className="h-8 w-8 shrink-0 text-rose-600" />
                     ) : (
-                      <CheckCircle2 className="h-9 w-9 shrink-0 text-emerald-600" />
+                      <CheckCircle2 className="h-8 w-8 shrink-0 text-emerald-600" />
                     )}
                     <div>
                       <div
-                        className={`text-xl font-extrabold ${
-                          simResult.isLoss ? 'text-rose-800' : 'text-emerald-900'
+                        className={`text-lg font-extrabold sm:text-xl ${
+                          adPlan.isOverallLoss ? 'text-rose-800' : 'text-emerald-900'
                         }`}
                       >
-                        {simResult.isLoss ? 'ขาดทุน! อย่าตั้งแบบนี้' : 'ขายได้ ไม่ขาดทุน!'}
+                        {adPlan.isOverallLoss
+                          ? 'ขาดทุน! ห้ามปล่อยอัตโนมัติกับร้านน้ำ'
+                          : `ยิงแอดได้ ไม่ขาดทุน! รอด ${adPlan.safeCount}/${adPlan.menuRows.length} เมนู`}
                       </div>
-                      <div className="text-xs text-slate-600">
-                        ลูกค้าจ่ายจริงแก้วละ{' '}
-                        <strong className="text-slate-900">
-                          {simResult.customerPaysPerCup.toFixed(0)} บาท
-                        </strong>
+                      <div className="text-xs text-slate-700">
+                        {adPlan.isOverallLoss
+                          ? `โดนค่าแอด ${adPlan.cpoPerOrder} บ./บิล สูงกว่ากำไรน้ำแก้วละ ~10–12 บ. — ต้องกด "กำหนดเอง" เท่านั้น!`
+                          : `หัก GP 32.1% + ต้นทุนแก้ว + ค่าแอด ${adPlan.adPerCup.toFixed(2)} บ./แก้ว แล้ว ยังเหลือกำไรเฉลี่ย +${adPlan.avgProfitPerCupWithAd.toFixed(2)} บ./แก้ว`}
                       </div>
                     </div>
                   </div>
 
-                  <div
-                    className={`mt-5 rounded-2xl bg-white p-5 text-center shadow-2xs tabular-nums ${
-                      simResult.isLoss ? 'text-rose-700' : 'text-emerald-700'
-                    }`}
-                  >
-                    <div className="text-xs font-semibold text-slate-500">
-                      {simResult.isLoss ? 'คุณจะขาดทุนแก้วละ' : 'คุณจะเหลือกำไรจริงแก้วละ'}
-                    </div>
-                    <div className="mt-1 text-4xl font-extrabold">
-                      {simResult.profitPerCup >= 0 ? '+' : ''}
-                      {simResult.profitPerCup.toFixed(2)} บ.
-                    </div>
-                  </div>
-
-                  {/* Simple 4-line breakdown */}
-                  <div className="mt-5 space-y-2 text-sm tabular-nums">
-                    <div className="flex justify-between text-slate-700">
-                      <span>ราคาขายบน Grab</span>
-                      <strong>{simResult.listPrice} บ.</strong>
-                    </div>
-                    <div className="flex justify-between text-slate-600">
-                      <span>Grab หักค่าธรรมเนียม (32.1%)</span>
-                      <span>-{simResult.grabFeePerCup.toFixed(2)} บ.</span>
-                    </div>
-                    {simResult.discountBaht > 0 && (
-                      <div className="flex justify-between text-amber-800">
-                        <span>ส่วนลดที่ลดให้ลูกค้า ({simDiscountPct}%)</span>
-                        <span>-{simResult.discountBaht.toFixed(2)} บ.</span>
-                      </div>
-                    )}
-                    <div className="flex justify-between text-slate-600">
-                      <span>ต้นทุนชง + ค่าแก้วน้ำแข็ง</span>
-                      <span>-{simResult.cupCost.toFixed(2)} บ.</span>
-                    </div>
-                    {simResult.adPerCup > 0 && (
-                      <div className="flex justify-between font-semibold text-rose-700">
-                        <span>
-                          ค่าโฆษณาเฉลี่ยต่อแก้ว
-                          {simCupsPerOrder === 2 ? ' (หาร 2 แก้วแล้ว)' : ''}
-                        </span>
-                        <span>-{simResult.adPerCup.toFixed(2)} บ.</span>
-                      </div>
-                    )}
-                  </div>
-                </div>
-
-                {/* 1-Click Safe Fix Button */}
-                {simResult.safePrice10 !== null && simResult.profitPerCup < 10 && (
-                  <div className="mt-6 border-t border-slate-200/80 pt-4">
+                  {adBidMode === 'auto32' && (
                     <button
                       type="button"
-                      onClick={() => setSimPrice(simResult.safePrice10!)}
-                      className="w-full rounded-xl bg-emerald-600 py-3 text-sm font-extrabold text-white shadow-xs hover:bg-emerald-700"
+                      onClick={() => setAdBidMode('safe10')}
+                      className="w-full rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-extrabold text-white shadow-xs hover:bg-emerald-700 sm:w-auto"
                     >
-                      กดปรับราคาเป็น {simResult.safePrice10} บ. (ให้ได้กำไร +10 บ./แก้ว)
+                      ✅ เปลี่ยนเป็น &quot;กำหนดเอง {adPlan.manualCapBaht} บ./บิล&quot; ทันที
                     </button>
+                  )}
+                </div>
+
+                {/* 3 Instant Plain-Thai Metric Tiles */}
+                <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3 tabular-nums">
+                  <div className="rounded-xl bg-white p-3.5 shadow-2xs">
+                    <div className="text-[11px] font-bold text-slate-500">
+                      📱 เลขที่ต้องกรอกในแอป Grab
+                    </div>
+                    <div className="mt-1 text-base font-extrabold text-slate-900">
+                      งบ {adBudgetCap} บ./วัน
+                    </div>
+                    <div
+                      className={`mt-0.5 text-xs font-bold ${
+                        adBidMode === 'safe10' ? 'text-emerald-700' : 'text-rose-600'
+                      }`}
+                    >
+                      {adBidMode === 'safe10'
+                        ? `กด "กำหนดเอง" ใส่ ${adPlan.manualCapBaht} บ./บิล`
+                        : 'ปล่อยอัตโนมัติ (~32 บ./บิล — เสี่ยงขาดทุน!)'}
+                    </div>
+                  </div>
+
+                  <div className="rounded-xl bg-white p-3.5 shadow-2xs">
+                    <div className="text-[11px] font-bold text-slate-500">
+                      💰 คาดการณ์จริงต่อวัน ({adPlan.weeklyRange})
+                    </div>
+                    <div
+                      className={`mt-1 text-lg font-extrabold ${
+                        adPlan.estDailyProfit >= 0 ? 'text-emerald-700' : 'text-rose-600'
+                      }`}
+                    >
+                      กำไร {adPlan.estDailyProfit >= 0 ? '+' : ''}
+                      {Math.round(adPlan.estDailyProfit).toLocaleString()} บ./วัน
+                    </div>
+                    <div className="mt-0.5 text-xs text-slate-600">
+                      ~{adPlan.estOrdersPerDay} บิล/วัน · จ่ายแอดจริงแค่{' '}
+                      <strong className="text-slate-900">~{adPlan.estDailyAdSpend} บ.</strong>
+                      {adPlan.estDailyAdSpend < adBudgetCap ? ' (ไม่ถึงเพดาน!)' : ''}
+                    </div>
+                  </div>
+
+                  <div className="rounded-xl bg-white p-3.5 shadow-2xs">
+                    <div className="text-[11px] font-bold text-slate-500">
+                      🎁 เครดิตฟรีร้านใหม่ {adPlan.freeCreditBaht} บ.
+                    </div>
+                    <div className="mt-1 text-lg font-extrabold text-indigo-700">
+                      ยิงฟรี ~{adPlan.freeOrdersCount} ออเดอร์แรก
+                    </div>
+                    <div className="mt-0.5 text-xs text-slate-600">
+                      ใช้ได้ ~{adPlan.freeDaysCount} วัน · ไม่มีออเดอร์จ่าย{' '}
+                      <strong className="text-slate-900">0 บ.</strong>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Optional Collapsible Extra Discount (OFF 0% by default per @aezs.tk) */}
+              <div className="rounded-xl border border-slate-200 bg-slate-50/70 px-4 py-3">
+                <button
+                  type="button"
+                  onClick={() => setShowExtraDiscount((v) => !v)}
+                  className="flex w-full items-center justify-between gap-2 text-left text-xs font-bold text-slate-700 sm:text-sm"
+                >
+                  <span>
+                    🏷️ ลองใส่ส่วนลดแคมเปญควบคู่ด้วยไหม?{' '}
+                    <span className="font-semibold text-amber-700">
+                      (
+                      {extraDiscountPct === 0
+                        ? 'ตอนนี้: ไม่ลด 0% — แนะนำตอนเริ่มยิงแอด'
+                        : `ตอนนี้: ลดเพิ่ม ${extraDiscountPct}%`}
+                      )
+                    </span>
+                  </span>
+                  {showExtraDiscount ? (
+                    <ChevronUp className="h-4 w-4 shrink-0 text-slate-500" />
+                  ) : (
+                    <ChevronDown className="h-4 w-4 shrink-0 text-slate-500" />
+                  )}
+                </button>
+
+                {showExtraDiscount && (
+                  <div className="mt-3 space-y-2">
+                    <p className="text-xs text-slate-500">
+                      ตามคลิป @aezs.tk แนะนำให้ยิงแอดอย่างเดียวก่อน (ไม่ลด 0%) — แต่ถ้าอยากลองจัดโปรลดราคาควบคู่ กดเลือกด้านล่างได้เลยครับ
+                    </p>
+                    <div className="grid grid-cols-4 gap-2 text-xs font-bold sm:text-sm">
+                      {([0, 10, 15, 20] as const).map((pct) => (
+                        <button
+                          key={pct}
+                          type="button"
+                          onClick={() => setExtraDiscountPct(pct)}
+                          className={`rounded-xl py-2.5 transition ${
+                            extraDiscountPct === pct
+                              ? 'bg-amber-500 text-white shadow-xs'
+                              : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-100'
+                          }`}
+                        >
+                          {pct === 0 ? 'ไม่ลด 0%' : `ลด ${pct}%`}
+                        </button>
+                      ))}
+                    </div>
                   </div>
                 )}
               </div>
-            </div>
+            </section>
 
-            {/* Plain-Thai Collapsible 4-Rule Ad Cheat Sheet */}
-            <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
-              <button
-                type="button"
-                onClick={() => setShowTips((v) => !v)}
-                className="flex w-full items-center justify-between text-left text-sm font-bold text-slate-800"
-              >
-                <span>📌 จำง่ายๆ 4 ข้อ: เปิดโฆษณา Grab ยังไงไม่ให้ขาดทุน (จากคลิป @aezs.tk)</span>
-                {showTips ? (
-                  <ChevronUp className="h-4 w-4 text-slate-500" />
-                ) : (
-                  <ChevronDown className="h-4 w-4 text-slate-500" />
-                )}
-              </button>
-              {showTips && (
-                <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm text-slate-700">
-                  <li>
-                    <strong>ร้านใหม่ได้เครดิตยิงแอดฟรี 400 บาท</strong> (เช็กในอีเมล) และถ้าไม่มีคนสั่งจากแอด{' '}
-                    <strong>จ่าย 0 บาท</strong> ไม่เสียเงินฟรี
-                  </li>
-                  <li>
-                    <strong>ตั้งงบวันละ 200–300 บาท</strong> (เป็นเพดานสูงสุด ไม่ใช่เหมาจ่าย) และเปิดเฉพาะวันที่ร้านเปิด
-                  </li>
-                  <li>
-                    <strong>สำคัญที่สุด:</strong> ตรงค่าโฆษณาต่อออเดอร์ <strong>ห้ามปล่อยอัตโนมัติ</strong>{' '}
-                    (มีคนโดนเก็บ 30–41 บาทต่อบิล!) ให้กด <strong>&quot;กำหนดเอง&quot; ไม่เกิน 10%</strong>
-                  </li>
-                  <li>
-                    <strong>ทำเซตคู่ 2 แก้วไว้บนสุดของร้าน</strong> ช่วยหารค่าโฆษณาลงครึ่งหนึ่งและทำให้กำไรปลอดภัยมาก
-                  </li>
-                </ol>
+            {/* CARD 2: Instant All-Menu Profit Checker (ALL menus at once!) */}
+            <section className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-base font-extrabold text-slate-900">
+                    🥤 เช็กกำไรทุกเมนูพร้อมกันเมื่อยิงแอด ({adPlan.menuRows.length} เมนู)
+                  </h2>
+                  <p className="text-xs text-slate-500">
+                    หัก GP 32.1% + ต้นทุนแก้ว + ค่าแอด{' '}
+                    <strong>{adPlan.adPerCup.toFixed(2)} บ./แก้ว</strong>
+                    {extraDiscountPct > 0 ? ` + ส่วนลด ${extraDiscountPct}%` : ''} เรียบร้อยแล้ว
+                  </p>
+                </div>
+                <span
+                  className={`rounded-full px-3 py-1 text-xs font-extrabold ${
+                    adPlan.safeCount === adPlan.menuRows.length
+                      ? 'bg-emerald-100 text-emerald-800'
+                      : 'bg-rose-100 text-rose-800'
+                  }`}
+                >
+                  รอดไม่ขาดทุน {adPlan.safeCount}/{adPlan.menuRows.length} เมนู
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                {adPlan.menuRows.map(({ metrics: m, profitWithAd, safePrice10 }) => {
+                  const cupSize = m.menu.cupSize ?? '20oz';
+                  const cupStyle = CUP_SIZE_STYLES[cupSize];
+                  const isLoss = profitWithAd < 0;
+                  return (
+                    <div
+                      key={`ad-row-${m.menu.id}`}
+                      className={`flex flex-col justify-between gap-2 rounded-xl border p-3.5 ${
+                        isLoss
+                          ? 'border-rose-300 bg-rose-50/50'
+                          : 'border-slate-200 bg-slate-50/50'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex min-w-0 items-center gap-2">
+                          <span
+                            className={`shrink-0 rounded-lg px-2 py-0.5 text-[11px] font-extrabold ${cupStyle.solidBadge}`}
+                          >
+                            {cupStyle.label}
+                          </span>
+                          <span className="truncate text-sm font-bold text-slate-900">
+                            {m.menu.name}
+                          </span>
+                        </div>
+                        <span
+                          className={`shrink-0 rounded-lg px-2.5 py-1 text-sm font-extrabold tabular-nums ${
+                            isLoss
+                              ? 'bg-rose-600 text-white'
+                              : profitWithAd >= 8
+                                ? 'bg-emerald-600 text-white'
+                                : 'bg-amber-500 text-white'
+                          }`}
+                        >
+                          {profitWithAd >= 0 ? '+' : ''}
+                          {profitWithAd.toFixed(2)} บ.
+                        </span>
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 tabular-nums">
+                        <span>
+                          ขายตอนนี้ <strong className="text-slate-900">{m.menu.sellingPrice} บ.</strong>
+                        </span>
+
+                        {profitWithAd < 10 && safePrice10 !== null && (
+                          isReadOnly ? (
+                            <span className="rounded-lg bg-white px-2 py-0.5 text-[11px] font-semibold text-slate-700 ring-1 ring-slate-200">
+                              อยากเหลือ +10 บ. → ขาย {safePrice10} บ.
+                            </span>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                onUpdateMenu(m.menu.id, { sellingPrice: safePrice10 })
+                              }
+                              className="rounded-lg bg-emerald-100 px-2.5 py-1 text-[11px] font-bold text-emerald-900 transition hover:bg-emerald-200"
+                            >
+                              ปรับเป็น {safePrice10} บ. (+10 บ./แก้ว)
+                            </button>
+                          )
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+
+            {/* CARD 3: 5-Step GrabMerchant Tap Guide (Embedded Live Shop Numbers) */}
+            <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowStepGuide((v) => !v)}
+                  className="flex items-center gap-2 text-left text-sm font-extrabold text-slate-900 sm:text-base"
+                >
+                  <span>📱 กดตาม 5 ขั้นในแอป GrabMerchant (จากคลิป @aezs.tk พร้อมเลขร้านคุณ)</span>
+                  {showStepGuide ? (
+                    <ChevronUp className="h-4 w-4 shrink-0 text-slate-500" />
+                  ) : (
+                    <ChevronDown className="h-4 w-4 shrink-0 text-slate-500" />
+                  )}
+                </button>
+                <a
+                  href={TIKTOK_AEZS_URL}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-bold text-slate-700 hover:bg-slate-100"
+                >
+                  <span>เปิดคลิปต้นฉบับ</span>
+                  <ExternalLink className="h-3.5 w-3.5" />
+                </a>
+              </div>
+
+              {showStepGuide && (
+                <div className="mt-4 space-y-2.5 text-xs sm:text-sm">
+                  <ol className="space-y-2">
+                    <li className="flex gap-3 rounded-xl bg-slate-50 p-3">
+                      <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-slate-900 text-xs font-extrabold text-white">
+                        1
+                      </span>
+                      <div>
+                        <strong className="text-slate-900">เตรียมหน้าร้าน:</strong>{' '}
+                        ใส่เมนูและรูปจริงให้ครบทุกแก้วก่อนเริ่มยิงแอด
+                      </div>
+                    </li>
+                    <li className="flex gap-3 rounded-xl bg-slate-50 p-3">
+                      <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-xs font-extrabold text-white">
+                        2
+                      </span>
+                      <div>
+                        <strong className="text-slate-900">เข้าเมนูโฆษณา:</strong>{' '}
+                        เปิด GrabMerchant → <strong>เพิ่มยอดขาย</strong> → <strong>สร้าง</strong> →{' '}
+                        <strong>โฆษณาหน้าค้นหา</strong>
+                      </div>
+                    </li>
+                    <li className="flex gap-3 rounded-xl bg-slate-50 p-3">
+                      <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-xs font-extrabold text-white">
+                        3
+                      </span>
+                      <div>
+                        <strong className="text-slate-900">คำค้นหา &amp; เวลา:</strong>{' '}
+                        เลือกคำค้นหา <strong>อัตโนมัติ</strong> → กลุ่มเป้าหมาย{' '}
+                        <strong>ทุกคน</strong> → <strong>ทุกวันที่ร้านเปิด</strong>
+                      </div>
+                    </li>
+                    <li className="flex gap-3 rounded-xl border-2 border-amber-300 bg-amber-50 p-3">
+                      <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-amber-600 text-xs font-extrabold text-white">
+                        4
+                      </span>
+                      <div className="text-amber-950">
+                        <strong>หน้างบประมาณ (จุดสำคัญสุดของร้านน้ำ!):</strong> เลื่อนงบเป็น{' '}
+                        <strong>{adBudgetCap} บ./วัน</strong> · แล้วเลื่อนลงล่างตรง{' '}
+                        <em>ค่าใช้จ่ายต่อคำสั่งซื้อ</em> <strong>อย่าปล่อยอัตโนมัติ!</strong> ให้กด{' '}
+                        <strong>&quot;กำหนดเอง&quot;</strong> แล้วใส่{' '}
+                        <strong>ไม่เกิน {adPlan.manualCapBaht} บ./บิล</strong> (≤10%)
+                      </div>
+                    </li>
+                    <li className="flex gap-3 rounded-xl bg-slate-50 p-3">
+                      <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-xs font-extrabold text-white">
+                        5
+                      </span>
+                      <div>
+                        <strong className="text-slate-900">กดสร้างโฆษณาได้เลย:</strong>{' '}
+                        ร้านใหม่ได้เครดิตฟรี <strong>400 บ.</strong> (เช็กในอีเมล) · ลูกค้าเก่าค้นหาเองไม่เสียค่าแอด · ปิดเมื่อไหร่ก็ได้
+                      </div>
+                    </li>
+                  </ol>
+
+                  <p className="rounded-xl bg-slate-100 px-3.5 py-2.5 text-xs text-slate-600">
+                    💡 <strong>ทำไมร้านน้ำห้ามปล่อยอัตโนมัติตามคลิปเป๊ะ?</strong> ในคลิป @aezs.tk ขายข้าว (ยอดบิล 100–250 บ. และตั้งราคาสูตร{' '}
+                    <code>(ต้นทุน+ค่าแรง)×2 + 10% ÷ 0.679</code>) แต่ร้านน้ำเราแก้วละ 39–55 บ. จึงต้องกด{' '}
+                    <strong>&quot;กำหนดเอง&quot; ไม่เกิน {adPlan.manualCapBaht} บ./บิล</strong> และดัน{' '}
+                    <strong>เซตคู่ 2 แก้ว</strong> ขึ้นด้านบนเพื่อไม่ให้ขาดทุนครับ
+                  </p>
+                </div>
               )}
-            </div>
+            </section>
           </div>
         )}
       </main>

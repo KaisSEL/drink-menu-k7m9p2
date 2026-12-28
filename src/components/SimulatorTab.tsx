@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import {
   AlertOctagon,
   CheckCircle2,
@@ -55,6 +55,8 @@ export function SimulatorTab({
   onDeleteCombo,
   onUpdateGrabAdsSim,
 }: SimulatorTabProps) {
+  const [subTab, setSubTab] = useState<'ads' | 'promo' | 'combo'>('ads');
+
   const metricsMap = useMemo(
     () => new Map(metricsList.map((m) => [m.menu.id, m])),
     [metricsList]
@@ -98,8 +100,49 @@ export function SimulatorTab({
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
+      {/* Clean 3-Way Sub-Tab Bar (No more 900-line vertical wall) */}
+      <div className="grid grid-cols-1 gap-2 rounded-2xl border border-slate-200 bg-white p-2 shadow-xs sm:grid-cols-3">
+        <button
+          type="button"
+          onClick={() => setSubTab('ads')}
+          className={`flex items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-xs font-bold transition sm:text-sm ${
+            subTab === 'ads'
+              ? 'bg-emerald-600 text-white shadow-xs'
+              : 'text-slate-600 hover:bg-slate-100'
+          }`}
+        >
+          <Megaphone className="h-4 w-4" />
+          <span>1. ยิงแอด Grab (ตามคลิป @aezs.tk)</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setSubTab('promo')}
+          className={`flex items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-xs font-bold transition sm:text-sm ${
+            subTab === 'promo'
+              ? 'bg-amber-500 text-white shadow-xs'
+              : 'text-slate-600 hover:bg-slate-100'
+          }`}
+        >
+          <Percent className="h-4 w-4" />
+          <span>2. ลองจัดโปรลดราคาต่อแก้ว</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setSubTab('combo')}
+          className={`flex items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-xs font-bold transition sm:text-sm ${
+            subTab === 'combo'
+              ? 'bg-indigo-600 text-white shadow-xs'
+              : 'text-slate-600 hover:bg-slate-100'
+          }`}
+        >
+          <PackagePlus className="h-4 w-4" />
+          <span>3. จัดเซตจับคู่ 2–3 แก้ว ({combos.length})</span>
+        </button>
+      </div>
+
       {/* SECTION A: Single Cup Promo & List-Price Markup Tester */}
+      {subTab === 'promo' && (
       <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2.5">
@@ -108,7 +151,7 @@ export function SimulatorTab({
             </div>
             <div>
               <h2 className="text-base font-bold text-slate-900">
-                1. จำลองตั้งราคาป้าย + ส่วนลดแคมเปญ (Single Cup Promo)
+                ลองตั้งราคาป้าย + ส่วนลดแคมเปญต่อแก้ว
               </h2>
               <p className="text-xs text-slate-500">
                 ทดสอบการตั้งราคาป้ายเผื่อจัดโปร 10–20% บน GrabFood เพื่อติดป้ายแดงดึงคลิกโดยไม่ขาดทุน
@@ -353,8 +396,10 @@ export function SimulatorTab({
           </div>
         )}
       </section>
+      )}
 
       {/* SECTION B: Combo Bundle Builder (2-3 Cups) */}
+      {subTab === 'combo' && (
       <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
@@ -363,7 +408,7 @@ export function SimulatorTab({
             </div>
             <div>
               <h2 className="text-base font-bold text-slate-900">
-                2. เซตจับคู่ 2–3 แก้ว (Combo Bundle — ลดภาระค่าแอดต่อแก้ว 50–67%)
+                จัดเซตจับคู่ 2–3 แก้ว (ช่วยหารค่าแอดลง 50–67%)
               </h2>
               <p className="text-xs text-slate-500">
                 GrabAds เก็บค่าโฆษณาต่อ &quot;ออเดอร์&quot; — การขายเซตคู่ช่วยเฉลี่ยค่าแอดและเพิ่มยอดต่อบิล (AOV) ให้ปลอดภัย
@@ -550,8 +595,10 @@ export function SimulatorTab({
           ))}
         </div>
       </section>
+      )}
 
       {/* SECTION C: GrabAds Daily Budget & CPO Simulator (Calibrated from @aezs.tk TikTok) */}
+      {subTab === 'ads' && (
       <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2.5">
@@ -560,7 +607,7 @@ export function SimulatorTab({
             </div>
             <div>
               <h2 className="text-base font-bold text-slate-900">
-                3. จำลองยิงแอด GrabAds หน้าค้นหา (CPO Model อ้างอิงคลิป @aezs.tk)
+                จำลองยิงแอด Grab หน้าค้นหา (อ้างอิงคลิป @aezs.tk)
               </h2>
               <p className="text-xs text-slate-500">
                 ชำระเฉพาะคำสั่งซื้อที่เสร็จสมบูรณ์ (0 ออเดอร์จากแอด = ฿0) · ลูกค้าประจำที่ค้นหาเองไม่เสียค่าแอด
@@ -907,6 +954,7 @@ export function SimulatorTab({
           </div>
         </div>
       </section>
+      )}
     </div>
   );
 }
