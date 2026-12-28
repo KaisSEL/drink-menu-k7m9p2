@@ -184,9 +184,14 @@ export function ActivityLogModal({
                       </span>
                       <span className="font-semibold text-slate-900">{entry.summary}</span>
                     </div>
-                    <span className="shrink-0 text-xs font-medium text-slate-400 tabular-nums">
-                      {formatThaiTimestamp(entry.timestamp)} น.
-                    </span>
+                    <div className="flex shrink-0 items-center gap-1.5 text-xs font-medium text-slate-400 tabular-nums">
+                      {entry.deviceLabel && (
+                        <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-600">
+                          {entry.deviceLabel}
+                        </span>
+                      )}
+                      <span>{formatThaiTimestamp(entry.timestamp)} น.</span>
+                    </div>
                   </li>
                 );
               })}
@@ -222,7 +227,9 @@ export function ActivityLogModal({
               </button>
             )}
           </div>
-          <span className="text-[11px] text-slate-500">เก็บสูงสุด 200 รายการล่าสุดในเครื่องนี้</span>
+          <span className="text-[11px] text-slate-500">
+            ซิงก์ประวัติร่วมกันทุกเครื่องแบบเรียลไทม์ (สูงสุด 200 รายการ)
+          </span>
         </div>
       </div>
     </div>

@@ -49,6 +49,7 @@ export default function App() {
 
   const {
     state,
+    cloudSyncStatus,
     updateSettings,
     updateIngredient,
     addIngredient,
@@ -84,7 +85,11 @@ export default function App() {
     resetDefaults,
     exportJson,
     importJson,
-  } = useAppState({ isReadOnly, hydrateFromSnapshotIfEmpty: !isLocalEditor });
+  } = useAppState({
+    isReadOnly,
+    hydrateFromSnapshotIfEmpty: !isLocalEditor,
+    enableCloudSync: hasAccess,
+  });
 
   const [uiMode, setUiMode] = useState<UiMode>(() => {
     try {
@@ -336,6 +341,7 @@ export default function App() {
           isReadOnly={isReadOnly}
           canPublishOnline={isLocalEditor}
           isPublishing={isPublishing}
+          cloudSyncStatus={cloudSyncStatus}
           activityCount={state.activityLogs?.length ?? 0}
           onOpenHistory={() => setHistoryOpen(true)}
           onPublishOnline={handlePublishOnline}
@@ -374,6 +380,7 @@ export default function App() {
             onToggleHiddenCosts={(include) => updateHiddenCosts({ includeHiddenCosts: include })}
             onOpenQuickAdd={openQuickAdd}
             onOpenSync={() => setSyncOpen(true)}
+            cloudSyncStatus={cloudSyncStatus}
             activityCount={state.activityLogs?.length ?? 0}
             onOpenHistory={() => setHistoryOpen(true)}
             onSwitchToSimple={() => switchUiMode('simple')}

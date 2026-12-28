@@ -157,6 +157,7 @@ export interface ActivityLogEntry {
   timestamp: string; // ISO string
   category: ActivityCategory;
   summary: string;
+  deviceLabel?: string;
   coalesceKey?: string;
 }
 

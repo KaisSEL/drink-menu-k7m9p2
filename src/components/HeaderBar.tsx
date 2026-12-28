@@ -17,6 +17,7 @@ import {
 import type { HiddenCostConfig, StoreSettings } from '../types/costing';
 import { getEffectiveGpRate, getNetReceiveRate } from '../lib/calculations';
 import type { QuickAddMode } from './QuickAddModal';
+import type { CloudSyncStatus } from '../lib/supabaseClient';
 
 interface HeaderBarProps {
   settings: StoreSettings;
@@ -25,6 +26,7 @@ interface HeaderBarProps {
   onToggleHiddenCosts: (include: boolean) => void;
   onOpenQuickAdd: (mode: QuickAddMode) => void;
   onOpenSync: () => void;
+  cloudSyncStatus: CloudSyncStatus;
   activityCount: number;
   onOpenHistory: () => void;
   onSwitchToSimple: () => void;
@@ -42,6 +44,7 @@ export function HeaderBar({
   onToggleHiddenCosts,
   onOpenQuickAdd,
   onOpenSync,
+  cloudSyncStatus,
   activityCount,
   onOpenHistory,
   onSwitchToSimple,
@@ -99,6 +102,31 @@ export function HeaderBar({
               <span>{isPublishing ? 'กำลังอัปเดต...' : 'อัปเดตเว็บ'}</span>
             </button>
           )}
+          <span
+            className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-bold ${
+              cloudSyncStatus === 'synced'
+                ? 'bg-emerald-50 text-emerald-700'
+                : cloudSyncStatus === 'saving'
+                  ? 'bg-amber-50 text-amber-700'
+                  : 'bg-slate-100 text-slate-600'
+            }`}
+          >
+            <span
+              className={`h-1.5 w-1.5 rounded-full ${
+                cloudSyncStatus === 'synced'
+                  ? 'bg-emerald-500'
+                  : cloudSyncStatus === 'saving'
+                    ? 'animate-pulse bg-amber-500'
+                    : 'bg-slate-400'
+              }`}
+            />
+            {cloudSyncStatus === 'synced'
+              ? 'ซิงก์สด'
+              : cloudSyncStatus === 'saving'
+                ? 'กำลังซิงก์...'
+                : 'เชื่อมคลาวด์...'}
+          </span>
+
           <button
             type="button"
             onClick={onOpenHistory}

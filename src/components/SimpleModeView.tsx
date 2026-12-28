@@ -45,6 +45,7 @@ import type {
   StoreSettings,
 } from '../types/costing';
 import type { QuickAddMode } from './QuickAddModal';
+import type { CloudSyncStatus } from '../lib/supabaseClient';
 
 interface SimpleModeViewProps {
   metricsList: MenuMetrics[];
@@ -57,6 +58,7 @@ interface SimpleModeViewProps {
   isReadOnly: boolean;
   canPublishOnline: boolean;
   isPublishing: boolean;
+  cloudSyncStatus: CloudSyncStatus;
   activityCount: number;
   onOpenHistory: () => void;
   onPublishOnline: () => void;
@@ -91,6 +93,7 @@ export function SimpleModeView({
   isReadOnly,
   canPublishOnline,
   isPublishing,
+  cloudSyncStatus,
   activityCount,
   onOpenHistory,
   onPublishOnline,
@@ -296,7 +299,39 @@ export function SimpleModeView({
               <h1 className="text-base font-bold text-slate-900 sm:text-lg">
                 คิดเงินร้านน้ำ (แก้ว 16 &amp; 20 oz)
               </h1>
-              <p className="text-xs text-slate-500">ขายผ่าน Grab · คิดกำไรเข้าใจง่ายใน 3 วิ</p>
+              <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                <span>ขายผ่าน Grab · คิดกำไรเข้าใจง่ายใน 3 วิ</span>
+                <span
+                  className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-bold ${
+                    cloudSyncStatus === 'synced'
+                      ? 'bg-emerald-50 text-emerald-700'
+                      : cloudSyncStatus === 'saving'
+                        ? 'bg-amber-50 text-amber-700'
+                        : cloudSyncStatus === 'connecting'
+                          ? 'bg-slate-100 text-slate-600'
+                          : 'bg-rose-50 text-rose-700'
+                  }`}
+                >
+                  <span
+                    className={`h-1.5 w-1.5 rounded-full ${
+                      cloudSyncStatus === 'synced'
+                        ? 'bg-emerald-500'
+                        : cloudSyncStatus === 'saving'
+                          ? 'animate-pulse bg-amber-500'
+                          : cloudSyncStatus === 'connecting'
+                            ? 'animate-pulse bg-slate-400'
+                            : 'bg-rose-500'
+                    }`}
+                  />
+                  {cloudSyncStatus === 'synced'
+                    ? 'ซิงก์สดทุกเครื่อง'
+                    : cloudSyncStatus === 'saving'
+                      ? 'กำลังซิงก์...'
+                      : cloudSyncStatus === 'connecting'
+                        ? 'กำลังเชื่อมคลาวด์...'
+                        : 'ออฟไลน์'}
+                </span>
+              </div>
             </div>
           </div>
 

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { APP_STATE_VERSION, DEFAULT_APP_STATE } from '../data/defaultData';
 import {
   DEMO_7DAY_LOGS,
@@ -9,6 +9,16 @@ import {
   roundToFriendlyPrice,
 } from '../data/presets';
 import type { MenuMetrics } from '../lib/calculations';
+import {
+  clearCloudActivityLogs,
+  fetchCloudWorkspace,
+  getDeviceId,
+  getDeviceLabel,
+  pushCloudWorkspace,
+  subscribeCloudSync,
+  upsertCloudActivityLog,
+  type CloudSyncStatus,
+} from '../lib/supabaseClient';
 import type {
   ActivityCategory,
   ActivityLogEntry,
@@ -54,6 +64,7 @@ function appendActivity(
     timestamp: nowIso,
     category,
     summary,
+    deviceLabel: getDeviceLabel(),
     coalesceKey,
   };
   return [nextEntry, ...existing].slice(0, MAX_ACTIVITY_LOGS);
@@ -160,13 +171,96 @@ function loadInitialState(isReadOnly: boolean): AppState {
 export function useAppState(options?: {
   isReadOnly?: boolean;
   hydrateFromSnapshotIfEmpty?: boolean;
+  enableCloudSync?: boolean;
 }) {
   const isReadOnly = Boolean(options?.isReadOnly);
   const hydrateFromSnapshotIfEmpty = Boolean(options?.hydrateFromSnapshotIfEmpty);
-  const [state, setState] = useState<AppState>(() => loadInitialState(isReadOnly));
+  const enableCloudSync = options?.enableCloudSync !== false;
 
-  // Load latest published snapshot from ./shop-data.json when read-only, OR on first visit online when localStorage is empty
+  const [state, setState] = useState<AppState>(() => loadInitialState(isReadOnly));
+  const [cloudSyncStatus, setCloudSyncStatus] = useState<CloudSyncStatus>(
+    enableCloudSync ? 'connecting' : 'offline'
+  );
+
+  const deviceIdRef = useRef<string>(getDeviceId());
+  const saveTimerRef = useRef<number | null>(null);
+  const logTimerRef = useRef<number | null>(null);
+  const latestStateRef = useRef<AppState>(state);
+  latestStateRef.current = state;
+
+  // Load initial snapshot from Supabase Cloud + subscribe to Realtime multi-device sync
   useEffect(() => {
+    if (!enableCloudSync) return;
+    let cancelled = false;
+
+    void fetchCloudWorkspace().then(async (cloud) => {
+      if (cancelled) return;
+      if (cloud && cloud.stateJson && Array.isArray(cloud.stateJson.menus)) {
+        setState(
+          normalizeParsedState({
+            ...cloud.stateJson,
+            activityLogs: cloud.activityLogs,
+          })
+        );
+        setCloudSyncStatus('synced');
+      } else if (cloud && !cloud.stateJson) {
+        // First time ever: seed Supabase with current shop data
+        const ok = await pushCloudWorkspace(latestStateRef.current, deviceIdRef.current);
+        if (!cancelled) {
+          setCloudSyncStatus(ok ? 'synced' : 'offline');
+        }
+      } else {
+        setCloudSyncStatus('offline');
+      }
+    });
+
+    const unsubscribe = subscribeCloudSync(deviceIdRef.current, {
+      onRemoteWorkspace: (remoteJson) => {
+        if (cancelled) return;
+        setState((prev) =>
+          normalizeParsedState({
+            ...remoteJson,
+            activityLogs: prev.activityLogs ?? [],
+          })
+        );
+        setCloudSyncStatus('synced');
+      },
+      onRemoteActivityUpsert: (entry) => {
+        if (cancelled) return;
+        setState((prev) => {
+          const existing = prev.activityLogs ?? [];
+          const filtered = existing.filter((l) => l.id !== entry.id);
+          const merged = [entry, ...filtered]
+            .sort((a, b) => Date.parse(b.timestamp) - Date.parse(a.timestamp))
+            .slice(0, MAX_ACTIVITY_LOGS);
+          return { ...prev, activityLogs: merged };
+        });
+      },
+      onRemoteActivityDelete: (id) => {
+        if (cancelled) return;
+        setState((prev) => ({
+          ...prev,
+          activityLogs: (prev.activityLogs ?? []).filter((l) => l.id !== id),
+        }));
+      },
+      onStatusChange: (connected) => {
+        if (!cancelled && connected) {
+          setCloudSyncStatus((s) => (s === 'saving' ? 'saving' : 'synced'));
+        }
+      },
+    });
+
+    return () => {
+      cancelled = true;
+      unsubscribe();
+      if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
+      if (logTimerRef.current) window.clearTimeout(logTimerRef.current);
+    };
+  }, [enableCloudSync]);
+
+  // Fallback static snapshot hydration only when cloud sync is disabled
+  useEffect(() => {
+    if (enableCloudSync) return;
     const shouldFetch =
       isReadOnly ||
       (hydrateFromSnapshotIfEmpty &&
@@ -187,9 +281,9 @@ export function useAppState(options?: {
     return () => {
       cancelled = true;
     };
-  }, [isReadOnly, hydrateFromSnapshotIfEmpty]);
+  }, [isReadOnly, hydrateFromSnapshotIfEmpty, enableCloudSync]);
 
-  // Local Editor mode: persist to localStorage
+  // Persist to localStorage
   useEffect(() => {
     if (isReadOnly) return;
     try {
@@ -199,12 +293,46 @@ export function useAppState(options?: {
     }
   }, [state, isReadOnly]);
 
+  const scheduleCloudPush = useCallback(
+    (nextState: AppState, latestLog?: ActivityLogEntry) => {
+      if (!enableCloudSync) return;
+      setCloudSyncStatus('saving');
+
+      if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = window.setTimeout(() => {
+        void pushCloudWorkspace(nextState, deviceIdRef.current).then((ok) => {
+          setCloudSyncStatus(ok ? 'synced' : 'offline');
+        });
+      }, 450);
+
+      if (latestLog) {
+        if (logTimerRef.current) window.clearTimeout(logTimerRef.current);
+        logTimerRef.current = window.setTimeout(() => {
+          void upsertCloudActivityLog(latestLog);
+        }, 450);
+      }
+    },
+    [enableCloudSync]
+  );
+
   const mutate = useCallback(
     (updater: (prev: AppState) => AppState) => {
       if (isReadOnly) return;
-      setState(updater);
+      setState((prev) => {
+        const next = updater(prev);
+        const prevTop = prev.activityLogs?.[0];
+        const nextTop = next.activityLogs?.[0];
+        const logChanged =
+          nextTop &&
+          (!prevTop ||
+            prevTop.id !== nextTop.id ||
+            prevTop.summary !== nextTop.summary ||
+            prevTop.timestamp !== nextTop.timestamp);
+        scheduleCloudPush(next, logChanged ? nextTop : undefined);
+        return next;
+      });
     },
-    [isReadOnly]
+    [isReadOnly, scheduleCloudPush]
   );
 
   const updateSettings = useCallback(
@@ -645,8 +773,15 @@ export function useAppState(options?: {
   const resetDefaults = useCallback(() => {
     if (isReadOnly) return;
     localStorage.removeItem(STORAGE_KEY);
-    setState(DEFAULT_APP_STATE);
-  }, [isReadOnly]);
+    mutate((prev) => ({
+      ...DEFAULT_APP_STATE,
+      activityLogs: appendActivity(
+        prev.activityLogs,
+        'settings',
+        'รีเซ็ตข้อมูลร้านกลับไปเป็นค่าตั้งต้น'
+      ),
+    }));
+  }, [isReadOnly, mutate]);
 
   const exportJson = useCallback(() => {
     const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
@@ -661,9 +796,19 @@ export function useAppState(options?: {
   const applySyncedState = useCallback(
     (parsed: Partial<AppState>) => {
       if (isReadOnly) return;
-      setState(normalizeParsedState(parsed));
+      mutate((prev) => {
+        const normalized = normalizeParsedState(parsed);
+        return {
+          ...normalized,
+          activityLogs: appendActivity(
+            normalized.activityLogs?.length ? normalized.activityLogs : prev.activityLogs,
+            'settings',
+            'นำเข้าข้อมูลร้านจากไฟล์สำรอง / ลิงก์ซิงก์'
+          ),
+        };
+      });
     },
-    [isReadOnly]
+    [isReadOnly, mutate]
   );
 
   const importJson = useCallback(
@@ -697,10 +842,14 @@ export function useAppState(options?: {
 
   const clearActivityLogs = useCallback(() => {
     mutate((prev) => ({ ...prev, activityLogs: [] }));
-  }, [mutate]);
+    if (enableCloudSync) {
+      void clearCloudActivityLogs();
+    }
+  }, [mutate, enableCloudSync]);
 
   return {
     state,
+    cloudSyncStatus,
     updateSettings,
     updateIngredient,
     addIngredient,
