@@ -11,6 +11,7 @@ import {
   Link2,
   Lock,
   Megaphone,
+  Pencil,
   Plus,
   ShoppingBag,
   SlidersHorizontal,
@@ -659,9 +660,25 @@ export function SimpleModeView({
                                       : 'border-amber-200/80 bg-amber-50/90'
                                   }`}
                                 >
-                                  <h3 className="text-xl font-black leading-snug tracking-tight text-slate-950 sm:text-2xl">
-                                    {m.menu.name}
-                                  </h3>
+                                  {isReadOnly ? (
+                                    <h3 className="text-xl font-black leading-snug tracking-tight text-slate-950 sm:text-2xl">
+                                      {m.menu.name}
+                                    </h3>
+                                  ) : (
+                                    <div className="flex items-center gap-1.5">
+                                      <input
+                                        type="text"
+                                        value={m.menu.name}
+                                        onChange={(e) =>
+                                          onUpdateMenu(m.menu.id, { name: e.target.value })
+                                        }
+                                        aria-label={`แก้ไขชื่อเมนู ${m.menu.name}`}
+                                        title="คลิกเพื่อแก้ไขชื่อเมนู"
+                                        className="w-full min-w-0 flex-1 rounded-lg border border-transparent bg-transparent px-1 py-0.5 text-xl font-black leading-snug tracking-tight text-slate-950 transition hover:border-slate-300/80 hover:bg-white/60 focus:border-emerald-500 focus:bg-white focus:px-2 focus:outline-none sm:text-2xl"
+                                      />
+                                      <Pencil className="h-4 w-4 shrink-0 text-slate-400" />
+                                    </div>
+                                  )}
                                   <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
                                     {isReadOnly ? (
                                       <span
@@ -1019,7 +1036,7 @@ export function SimpleModeView({
                         }`}
                       >
                         <div className="flex items-center justify-between gap-2">
-                          <div className="flex flex-wrap items-center gap-2 text-base font-bold text-slate-900">
+                          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2 text-base font-bold text-slate-900">
                             {!isReadOnly && (
                               <input
                                 type="checkbox"
@@ -1027,10 +1044,23 @@ export function SimpleModeView({
                                 onChange={(e) =>
                                   onUpdatePackaging(pkg.id, { active: e.target.checked })
                                 }
-                                className="h-4 w-4 cursor-pointer accent-emerald-600"
+                                className="h-4 w-4 shrink-0 cursor-pointer accent-emerald-600"
                               />
                             )}
-                            <span>{pkg.name}</span>
+                            {isReadOnly ? (
+                              <span>{pkg.name}</span>
+                            ) : (
+                              <input
+                                type="text"
+                                value={pkg.name}
+                                onChange={(e) =>
+                                  onUpdatePackaging(pkg.id, { name: e.target.value })
+                                }
+                                aria-label={`แก้ไขชื่อ ${pkg.name}`}
+                                title="คลิกเพื่อแก้ไขชื่อรายการ"
+                                className="min-w-0 flex-1 rounded-lg border border-transparent bg-transparent px-1 py-0.5 text-base font-bold text-slate-900 transition hover:border-slate-300 hover:bg-slate-50 focus:border-emerald-500 focus:bg-white focus:px-2 focus:outline-none"
+                              />
+                            )}
                             <span
                               className={`rounded-md px-1.5 py-0.5 text-[10px] font-bold ${
                                 pkg.appliesTo === '16oz'
@@ -1122,7 +1152,20 @@ export function SimpleModeView({
                       className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs"
                     >
                       <div className="flex items-start justify-between gap-2">
-                        <div className="text-base font-bold text-slate-900">{ing.name}</div>
+                        {isReadOnly ? (
+                          <div className="text-base font-bold text-slate-900">{ing.name}</div>
+                        ) : (
+                          <input
+                            type="text"
+                            value={ing.name}
+                            onChange={(e) =>
+                              onUpdateIngredient(ing.id, { name: e.target.value })
+                            }
+                            aria-label={`แก้ไขชื่อวัตถุดิบ ${ing.name}`}
+                            title="คลิกเพื่อแก้ไขชื่อวัตถุดิบ"
+                            className="min-w-0 flex-1 rounded-lg border border-transparent bg-transparent px-1 py-0.5 text-base font-bold text-slate-900 transition hover:border-slate-300 hover:bg-slate-50 focus:border-emerald-500 focus:bg-white focus:px-2 focus:outline-none"
+                          />
+                        )}
                         <span className="shrink-0 rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-700 tabular-nums">
                           {unitInfo.costPerTbsp !== undefined
                             ? `ช้อนละ ${unitInfo.costPerTbsp.toFixed(2)} บ.`
