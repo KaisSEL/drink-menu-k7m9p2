@@ -169,6 +169,18 @@
       "gramsPerTbsp": 8,
       "isEstimated": true,
       "note": "ค่าประมาณการ (~135 บ./400 ก. · 1 ชต. ≈ 8 ก.) รอใส่ราคาซื้อจริง"
+    },
+    {
+      "id": "ovaltine_powder",
+      "name": "ผงโอวัลติน (ถุง 1 กก.)",
+      "category": "powder",
+      "packPrice": 215,
+      "packSize": 1000,
+      "packUnit": "g",
+      "calcUnit": "g",
+      "gramsPerTbsp": 10,
+      "isEstimated": true,
+      "note": "ค่าประมาณการ (~215 บ./1,000 ก. · 1 ชต. ≈ 10 ก.) แก้ราคาตามใบเสร็จจริงได้"
     }
   ],
   "packaging": [
@@ -269,7 +281,7 @@
       "sellingPrice": 55,
       "cupSize": "20oz",
       "active": true,
-      "salesMixPct": 16,
+      "salesMixPct": 12,
       "waterNote": "น้ำร้อน 100 มล.",
       "brewSteps": "ละลายผงโกโก้+ครีมเทียมในน้ำร้อน 100 มล. เติมข้นหวาน+ข้นจืด คนเข้ากัน เทใส่น้ำแข็งเต็มแก้ว 20 oz",
       "extraCostPerCup": 0,
@@ -314,13 +326,64 @@
       "note": "ถ้าลดผงโกโก้เป็น 2 ชต. กำไรพื้นฐานจะเพิ่มเป็น +18.23 บ."
     },
     {
+      "id": "ovaltine_iced",
+      "name": "โอวัลติน",
+      "category": "cocoa",
+      "sellingPrice": 45,
+      "cupSize": "20oz",
+      "active": true,
+      "salesMixPct": 7,
+      "waterNote": "น้ำร้อน 100 มล.",
+      "brewSteps": "ละลายผงโอวัลติน 3 ชต. + ครีมเทียม 1 ชต. ในน้ำร้อน 100 มล. เติมข้นหวาน+ข้นจืด คนเข้ากัน เทใส่น้ำแข็งเต็มแก้ว 20 oz",
+      "extraCostPerCup": 0,
+      "addOns": [
+        {
+          "id": "ao_ice",
+          "name": "แยกน้ำแข็งใส่ถุงซิป",
+          "extraPrice": 3,
+          "extraCost": 0.55,
+          "enabled": true
+        },
+        {
+          "id": "ao_ovaltine_top",
+          "name": "โรยผงโอวัลตินภูเขาไฟ (+1 ชต.)",
+          "extraPrice": 10,
+          "extraCost": 2.15,
+          "enabled": true
+        }
+      ],
+      "recipe": [
+        {
+          "ingredientId": "ovaltine_powder",
+          "amount": 3,
+          "unit": "tbsp"
+        },
+        {
+          "ingredientId": "dreamy",
+          "amount": 1,
+          "unit": "tbsp"
+        },
+        {
+          "ingredientId": "sweetened_cond",
+          "amount": 40,
+          "unit": "ml"
+        },
+        {
+          "ingredientId": "evap_milk",
+          "amount": 30,
+          "unit": "ml"
+        }
+      ],
+      "note": "สูตรมาตรฐานแก้ว 20 oz (ปรับจำนวนช้อน/ราคาผงโอวัลตินได้ตามสูตรจริง)"
+    },
+    {
       "id": "fresh_milk_iced",
       "name": "นมสดเย็น",
       "category": "milk",
       "sellingPrice": 45,
       "cupSize": "20oz",
       "active": true,
-      "salesMixPct": 8,
+      "salesMixPct": 7,
       "brewSteps": "ผสมนมสด 150 มล. + ข้นหวาน 40 มล. + ข้นจืด 40 มล. คนให้ละลายดี เทใส่น้ำแข็งเต็มแก้ว 20 oz",
       "extraCostPerCup": 0,
       "addOns": [
@@ -357,7 +420,7 @@
       "sellingPrice": 45,
       "cupSize": "20oz",
       "active": true,
-      "salesMixPct": 9,
+      "salesMixPct": 7,
       "brewSteps": "ผสมนมสด 150 มล. + ข้นจืด 40 มล. + เฮลซ์บลูบอย 50 มล. คนให้เข้ากัน เทใส่น้ำแข็ง 20 oz",
       "extraCostPerCup": 0,
       "addOns": [

@@ -492,11 +492,11 @@ describe('Phase 3 Operations — Makro Shopping List, Daily P&L Tracker & Export
     const code = encodeSyncCode(DEFAULT_APP_STATE);
     expect(code.startsWith('GFCOST1:')).toBe(true);
     const decodedDirect = decodeSyncCode(code);
-    expect(decodedDirect?.menus?.length).toBe(12);
+    expect(decodedDirect?.menus?.length).toBe(13);
     expect(decodedDirect?.menus?.[0].name).toBe('โกโก้เย็น (อัปเดต)');
 
     const decodedFromUrl = decodeSyncCode(`http://192.168.1.5:5175/#sync=${encodeURIComponent(code)}`);
-    expect(decodedFromUrl?.ingredients?.length).toBe(14);
+    expect(decodedFromUrl?.ingredients?.length).toBe(15);
   });
 
   it('calculates Makro PRO wholesale packaging for both 20 oz (3.21) and 16 oz (2.82)', () => {
