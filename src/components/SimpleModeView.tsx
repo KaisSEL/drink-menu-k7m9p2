@@ -53,6 +53,7 @@ interface SimpleModeViewProps {
   settings: StoreSettings;
   hiddenCosts: HiddenCostConfig;
   isReadOnly: boolean;
+  canPublishOnline: boolean;
   isPublishing: boolean;
   onPublishOnline: () => void;
   onCopyOnlineLink: () => void;
@@ -84,6 +85,7 @@ export function SimpleModeView({
   settings,
   hiddenCosts,
   isReadOnly,
+  canPublishOnline,
   isPublishing,
   onPublishOnline,
   onCopyOnlineLink,
@@ -300,25 +302,27 @@ export function SimpleModeView({
               </span>
             ) : (
               <>
-                <button
-                  type="button"
-                  disabled={isPublishing}
-                  onClick={onPublishOnline}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-sky-600 px-3 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-sky-700 disabled:opacity-60 sm:text-sm"
-                  title="บันทึกข้อมูลล่าสุดขึ้นเว็บออนไลน์ทันที"
-                >
-                  <CloudUpload className="h-4 w-4" />
-                  <span>{isPublishing ? 'กำลังอัปเดต...' : 'อัปเดตเว็บ'}</span>
-                </button>
+                {canPublishOnline && (
+                  <button
+                    type="button"
+                    disabled={isPublishing}
+                    onClick={onPublishOnline}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-sky-600 px-3 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-sky-700 disabled:opacity-60 sm:text-sm"
+                    title="บันทึกข้อมูลล่าสุดเป็นค่าเริ่มต้นบนเว็บออนไลน์ทันที"
+                  >
+                    <CloudUpload className="h-4 w-4" />
+                    <span>{isPublishing ? 'กำลังอัปเดต...' : 'อัปเดตเว็บ'}</span>
+                  </button>
+                )}
 
                 <button
                   type="button"
                   onClick={onCopyOnlineLink}
                   className="inline-flex items-center gap-1.5 rounded-xl border border-sky-200 bg-sky-50 px-3 py-2 text-xs font-bold text-sky-800 transition hover:bg-sky-100 sm:text-sm"
-                  title="คัดลอกลิงก์ออนไลน์แบบดูอย่างเดียวสำหรับส่งให้คนอื่นหรือเปิดบนมือถือ"
+                  title="คัดลอกลิงก์ส่วนตัวของร้านสำหรับส่งให้คนอื่น"
                 >
                   <Link2 className="h-4 w-4" />
-                  <span className="hidden sm:inline">ลิงก์ดูออนไลน์</span>
+                  <span className="hidden sm:inline">แชร์ลิงก์</span>
                 </button>
 
                 {/* Simple / Pro Mode Switcher */}
@@ -569,9 +573,9 @@ export function SimpleModeView({
                             >
                               {/* Giant Color-Coded Cup Banner */}
                               <div
-                                className={`flex items-center justify-between gap-2 px-4 py-3 ${cupStyle.bannerBg}`}
+                                className={`flex items-center justify-between gap-2 px-4 py-3.5 ${cupStyle.bannerBg}`}
                               >
-                                <h3 className="text-lg font-extrabold leading-tight">
+                                <h3 className="text-xl font-black leading-tight tracking-tight sm:text-2xl">
                                   {m.menu.name}
                                 </h3>
                                 <span className="shrink-0 rounded-xl bg-white/20 px-3 py-1 text-base font-extrabold tracking-wide ring-1 ring-white/40">
@@ -640,61 +644,66 @@ export function SimpleModeView({
                           return (
                             <div
                               key={m.menu.id}
-                              className={`flex flex-col justify-between rounded-2xl border bg-white p-5 shadow-xs transition ${cupStyle.cardTopBorder} ${
+                              className={`flex flex-col justify-between overflow-hidden rounded-2xl border bg-white shadow-sm transition ${cupStyle.cardTopBorder} ${
                                 isOpen
                                   ? 'border-emerald-400 ring-1 ring-emerald-200'
                                   : 'border-slate-200'
                               } ${!isActive ? 'opacity-55' : ''}`}
                             >
                               <div>
-                                {/* Card Top: Big Prominent Cup Badge + Name + ON/OFF Pill */}
-                                <div className="flex items-start justify-between gap-2">
-                                  <div className="min-w-0">
-                                    <div className="flex flex-wrap items-center gap-2">
-                                      {isReadOnly ? (
-                                        <span
-                                          className={`inline-flex items-center gap-1 rounded-xl px-3 py-1 text-sm font-extrabold shadow-2xs ${cupStyle.solidBadge}`}
-                                        >
-                                          🥤 {cupStyle.label}
-                                        </span>
-                                      ) : (
-                                        <button
-                                          type="button"
-                                          onClick={() =>
-                                            onUpdateMenu(m.menu.id, {
-                                              cupSize: cupSize === '16oz' ? '20oz' : '16oz',
-                                            })
-                                          }
-                                          className={`inline-flex items-center gap-1 rounded-xl px-3 py-1 text-sm font-extrabold shadow-2xs transition ${cupStyle.solidBadge}`}
-                                          title="คลิกเพื่อสลับขนาดแก้ว 16 oz ↔ 20 oz"
-                                        >
-                                          🥤 {cupStyle.label} ⇄
-                                        </button>
-                                      )}
-                                    </div>
-                                    <h3 className="mt-2 text-lg font-bold text-slate-900">
-                                      {m.menu.name}
-                                    </h3>
+                                {/* Standout Menu Name Header Banner */}
+                                <div
+                                  className={`border-b px-5 py-3.5 ${
+                                    cupSize === '16oz'
+                                      ? 'border-sky-200/80 bg-sky-50/90'
+                                      : 'border-amber-200/80 bg-amber-50/90'
+                                  }`}
+                                >
+                                  <h3 className="text-xl font-black leading-snug tracking-tight text-slate-950 sm:text-2xl">
+                                    {m.menu.name}
+                                  </h3>
+                                  <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                                    {isReadOnly ? (
+                                      <span
+                                        className={`inline-flex items-center gap-1 rounded-xl px-3 py-1 text-xs font-extrabold shadow-2xs ${cupStyle.solidBadge}`}
+                                      >
+                                        🥤 {cupStyle.label}
+                                      </span>
+                                    ) : (
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          onUpdateMenu(m.menu.id, {
+                                            cupSize: cupSize === '16oz' ? '20oz' : '16oz',
+                                          })
+                                        }
+                                        className={`inline-flex items-center gap-1 rounded-xl px-3 py-1 text-xs font-extrabold shadow-2xs transition ${cupStyle.solidBadge}`}
+                                        title="คลิกเพื่อสลับขนาดแก้ว 16 oz ↔ 20 oz"
+                                      >
+                                        🥤 {cupStyle.label} ⇄
+                                      </button>
+                                    )}
+                                    {!isReadOnly && (
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          onUpdateMenu(m.menu.id, { active: !isActive })
+                                        }
+                                        className={`shrink-0 rounded-full px-3 py-1 text-xs font-bold transition ${
+                                          isActive
+                                            ? 'bg-emerald-600 text-white hover:bg-emerald-700'
+                                            : 'bg-slate-300 text-slate-700 hover:bg-slate-400'
+                                        }`}
+                                      >
+                                        {isActive ? 'ขายอยู่' : 'ปิดไว้'}
+                                      </button>
+                                    )}
                                   </div>
-                                  {!isReadOnly && (
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        onUpdateMenu(m.menu.id, { active: !isActive })
-                                      }
-                                      className={`shrink-0 rounded-full px-3 py-1 text-xs font-bold transition ${
-                                        isActive
-                                          ? 'bg-emerald-100 text-emerald-800 hover:bg-emerald-200'
-                                          : 'bg-slate-200 text-slate-600 hover:bg-slate-300'
-                                      }`}
-                                    >
-                                      {isActive ? 'ขายอยู่' : 'ปิดไว้'}
-                                    </button>
-                                  )}
                                 </div>
 
+                                <div className="p-4 sm:p-5">
                                 {/* Big Price Adjuster */}
-                                <div className="mt-3.5 flex items-center justify-between rounded-xl bg-slate-50 px-3 py-2.5">
+                                <div className="flex items-center justify-between rounded-xl bg-slate-50 px-3 py-2.5">
                                   <span className="text-sm font-medium text-slate-600">
                                     ขายบน Grab
                                   </span>
@@ -759,10 +768,11 @@ export function SimpleModeView({
                                     {shownCost.toFixed(2)} บ.
                                   </div>
                                 </div>
+                                </div>
                               </div>
 
                               {/* Clean Recipe Toggle Button */}
-                              <div className="mt-4">
+                              <div className="px-4 pb-4 sm:px-5 sm:pb-5">
                                 <button
                                   type="button"
                                   onClick={() => setOpenRecipeId(isOpen ? null : m.menu.id)}
@@ -1767,7 +1777,7 @@ export function SimpleModeView({
                           >
                             {cupStyle.label}
                           </span>
-                          <span className="truncate text-sm font-bold text-slate-900">
+                          <span className="truncate text-base font-black text-slate-950 sm:text-lg">
                             {m.menu.name}
                           </span>
                         </div>

@@ -25,6 +25,7 @@ interface HeaderBarProps {
   onOpenQuickAdd: (mode: QuickAddMode) => void;
   onOpenSync: () => void;
   onSwitchToSimple: () => void;
+  canPublishOnline: boolean;
   onPublishOnline: () => void;
   onCopyOnlineLink: () => void;
   isPublishing: boolean;
@@ -39,6 +40,7 @@ export function HeaderBar({
   onOpenQuickAdd,
   onOpenSync,
   onSwitchToSimple,
+  canPublishOnline,
   onPublishOnline,
   onCopyOnlineLink,
   isPublishing,
@@ -79,25 +81,27 @@ export function HeaderBar({
             <span>กลับโหมดใช้ง่าย</span>
           </button>
 
-          {/* Publish Online & Copy Share Link (Localhost Only) */}
-          <button
-            type="button"
-            disabled={isPublishing}
-            onClick={onPublishOnline}
-            className="flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3 py-1.5 text-xs font-bold text-white shadow-xs transition hover:bg-indigo-700 disabled:opacity-50"
-            title="บันทึกข้อมูลปัจจุบันแล้วอัปเดตขึ้นเว็บออนไลน์ (ให้เครื่องอื่นดูอย่างเดียว)"
-          >
-            <CloudUpload className="h-3.5 w-3.5" />
-            <span>{isPublishing ? 'กำลังอัปเดต...' : 'อัปเดตเว็บ'}</span>
-          </button>
+          {/* Publish Online (Localhost Only) & Copy Share Link */}
+          {canPublishOnline && (
+            <button
+              type="button"
+              disabled={isPublishing}
+              onClick={onPublishOnline}
+              className="flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3 py-1.5 text-xs font-bold text-white shadow-xs transition hover:bg-indigo-700 disabled:opacity-50"
+              title="บันทึกข้อมูลปัจจุบันแล้วอัปเดตเป็นค่าเริ่มต้นบนเว็บออนไลน์"
+            >
+              <CloudUpload className="h-3.5 w-3.5" />
+              <span>{isPublishing ? 'กำลังอัปเดต...' : 'อัปเดตเว็บ'}</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={onCopyOnlineLink}
             className="flex items-center gap-1 rounded-xl border border-indigo-200 bg-indigo-50 px-2.5 py-1.5 text-xs font-bold text-indigo-800 hover:bg-indigo-100"
-            title="คัดลอกลิงก์ส่วนตัวสำหรับส่งให้คนอื่นเปิดดูอย่างเดียว"
+            title="คัดลอกลิงก์ส่วนตัวของร้านสำหรับส่งให้คนอื่น"
           >
             <Link2 className="h-3.5 w-3.5" />
-            <span className="hidden xl:inline">ลิงก์ออนไลน์</span>
+            <span className="hidden xl:inline">แชร์ลิงก์</span>
           </button>
 
           {/* Global Quick Add Button */}

@@ -42,7 +42,7 @@ const UI_MODE_KEY = 'grabfood_ui_mode_v1';
 
 export default function App() {
   const isLocalEditor = isLocalEditorHost();
-  const isReadOnly = !isLocalEditor;
+  const isReadOnly = false;
   const [hasAccess, setHasAccess] = useState<boolean>(() => hasValidShareLinkAccess());
   const [isPublishing, setIsPublishing] = useState(false);
 
@@ -81,7 +81,7 @@ export default function App() {
     resetDefaults,
     exportJson,
     importJson,
-  } = useAppState({ isReadOnly });
+  } = useAppState({ isReadOnly, hydrateFromSnapshotIfEmpty: !isLocalEditor });
 
   const [uiMode, setUiMode] = useState<UiMode>(() => {
     try {
@@ -145,14 +145,14 @@ export default function App() {
   const handleCopyOnlineLink = async () => {
     try {
       await navigator.clipboard.writeText(ONLINE_SHARE_URL);
-      showToast('คัดลอกลิงก์ออนไลน์ (ดูอย่างเดียว) แล้ว! ส่งให้คนอื่นหรือเปิดบนมือถือได้เลย');
+      showToast('คัดลอกลิงก์ร้านแล้ว! ส่งให้คนอื่นเปิดดูและแก้ไขได้ทันที');
     } catch {
-      window.prompt('คัดลอกลิงก์ออนไลน์ (ดูอย่างเดียว):', ONLINE_SHARE_URL);
+      window.prompt('คัดลอกลิงก์ร้าน:', ONLINE_SHARE_URL);
     }
   };
 
   const handlePublishOnline = async () => {
-    if (isReadOnly || isPublishing) return;
+    if (!isLocalEditor || isPublishing) return;
     setIsPublishing(true);
     try {
       const res = await fetch('/__local/publish', {
@@ -330,6 +330,7 @@ export default function App() {
           settings={state.settings}
           hiddenCosts={state.hiddenCosts}
           isReadOnly={isReadOnly}
+          canPublishOnline={isLocalEditor}
           isPublishing={isPublishing}
           onPublishOnline={handlePublishOnline}
           onCopyOnlineLink={handleCopyOnlineLink}
@@ -368,6 +369,7 @@ export default function App() {
             onOpenQuickAdd={openQuickAdd}
             onOpenSync={() => setSyncOpen(true)}
             onSwitchToSimple={() => switchUiMode('simple')}
+            canPublishOnline={isLocalEditor}
             onPublishOnline={handlePublishOnline}
             onCopyOnlineLink={handleCopyOnlineLink}
             isPublishing={isPublishing}

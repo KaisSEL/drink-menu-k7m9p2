@@ -122,13 +122,22 @@ function loadInitialState(isReadOnly: boolean): AppState {
   }
 }
 
-export function useAppState(options?: { isReadOnly?: boolean }) {
+export function useAppState(options?: {
+  isReadOnly?: boolean;
+  hydrateFromSnapshotIfEmpty?: boolean;
+}) {
   const isReadOnly = Boolean(options?.isReadOnly);
+  const hydrateFromSnapshotIfEmpty = Boolean(options?.hydrateFromSnapshotIfEmpty);
   const [state, setState] = useState<AppState>(() => loadInitialState(isReadOnly));
 
-  // Online Read-Only mode: always load latest published snapshot from ./shop-data.json
+  // Load latest published snapshot from ./shop-data.json when read-only, OR on first visit online when localStorage is empty
   useEffect(() => {
-    if (!isReadOnly) return;
+    const shouldFetch =
+      isReadOnly ||
+      (hydrateFromSnapshotIfEmpty &&
+        typeof localStorage !== 'undefined' &&
+        !localStorage.getItem(STORAGE_KEY));
+    if (!shouldFetch) return;
     let cancelled = false;
     fetch(`./shop-data.json?t=${Date.now()}`)
       .then((res) => (res.ok ? res.json() : null))
@@ -143,7 +152,7 @@ export function useAppState(options?: { isReadOnly?: boolean }) {
     return () => {
       cancelled = true;
     };
-  }, [isReadOnly]);
+  }, [isReadOnly, hydrateFromSnapshotIfEmpty]);
 
   // Local Editor mode: persist to localStorage
   useEffect(() => {
