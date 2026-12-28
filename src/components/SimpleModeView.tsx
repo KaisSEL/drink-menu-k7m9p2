@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import {
+  AlertTriangle,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
@@ -1338,102 +1339,136 @@ export function SimpleModeView({
               </div>
 
               {/* GIANT CRYSTAL-CLEAR ANSWER STRIP */}
-              <div
-                className={`rounded-2xl border-2 p-4 sm:p-5 ${
-                  adPlan.isOverallLoss
-                    ? 'border-rose-400 bg-rose-50'
-                    : 'border-emerald-400 bg-emerald-50'
-                }`}
-              >
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div className="flex items-center gap-2.5">
-                    {adPlan.isOverallLoss ? (
-                      <XCircle className="h-8 w-8 shrink-0 text-rose-600" />
-                    ) : (
-                      <CheckCircle2 className="h-8 w-8 shrink-0 text-emerald-600" />
-                    )}
-                    <div>
-                      <div
-                        className={`text-lg font-extrabold sm:text-xl ${
-                          adPlan.isOverallLoss ? 'text-rose-800' : 'text-emerald-900'
-                        }`}
-                      >
-                        {adPlan.isOverallLoss
-                          ? 'ขาดทุน! ห้ามปล่อยอัตโนมัติกับร้านน้ำ'
-                          : `ยิงแอดได้ ไม่ขาดทุน! รอด ${adPlan.safeCount}/${adPlan.menuRows.length} เมนู`}
+              {(() => {
+                const isPartialLoss =
+                  !adPlan.isOverallLoss && adPlan.safeCount < adPlan.menuRows.length;
+                const losingCount = adPlan.menuRows.length - adPlan.safeCount;
+                return (
+                  <div
+                    className={`rounded-2xl border-2 p-4 sm:p-5 ${
+                      adPlan.isOverallLoss
+                        ? 'border-rose-400 bg-rose-50'
+                        : isPartialLoss
+                          ? 'border-amber-400 bg-amber-50'
+                          : 'border-emerald-400 bg-emerald-50'
+                    }`}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div className="flex items-center gap-2.5">
+                        {adPlan.isOverallLoss ? (
+                          <XCircle className="h-8 w-8 shrink-0 text-rose-600" />
+                        ) : isPartialLoss ? (
+                          <AlertTriangle className="h-8 w-8 shrink-0 text-amber-600" />
+                        ) : (
+                          <CheckCircle2 className="h-8 w-8 shrink-0 text-emerald-600" />
+                        )}
+                        <div>
+                          <div
+                            className={`text-lg font-extrabold sm:text-xl ${
+                              adPlan.isOverallLoss
+                                ? 'text-rose-800'
+                                : isPartialLoss
+                                  ? 'text-amber-900'
+                                  : 'text-emerald-900'
+                            }`}
+                          >
+                            {adPlan.isOverallLoss
+                              ? adBidMode === 'auto32'
+                                ? 'ขาดทุน! ห้ามปล่อยอัตโนมัติกับร้านน้ำ'
+                                : `ขาดทุน! เพราะลดราคา ${extraDiscountPct}% ซ้อนกับค่ายิงแอด`
+                              : isPartialLoss
+                                ? `มี ${losingCount} เมนูที่ขาดทุน (รอด ${adPlan.safeCount}/${adPlan.menuRows.length} เมนู)`
+                                : `ยิงแอดได้ ไม่ขาดทุน! รอดครบทั้ง ${adPlan.menuRows.length}/${adPlan.menuRows.length} เมนู`}
+                          </div>
+                          <div className="text-xs text-slate-700">
+                            {adPlan.isOverallLoss
+                              ? adBidMode === 'auto32'
+                                ? `โดนค่าแอด ${adPlan.cpoPerOrder} บ./บิล สูงกว่ากำไรน้ำแก้วละ ~10–12 บ. — ต้องกด "กำหนดเอง" เท่านั้น!`
+                                : `หัก GP 32.1% + ลด ${extraDiscountPct}% + ค่าแอด ${adPlan.adPerCup.toFixed(2)} บ./แก้ว แล้วติดลบเฉลี่ย ${adPlan.avgProfitPerCupWithAd.toFixed(2)} บ./แก้ว — แนะนำปิดส่วนลด (0%) หรือปรับราคาป้ายก่อน`
+                              : `หัก GP 32.1%${extraDiscountPct > 0 ? ` + ลด ${extraDiscountPct}%` : ''} + ต้นทุนแก้ว + ค่าแอด ${adPlan.adPerCup.toFixed(2)} บ./แก้ว แล้ว เหลือกำไรเฉลี่ย +${adPlan.avgProfitPerCupWithAd.toFixed(2)} บ./แก้ว`}
+                          </div>
+                        </div>
                       </div>
-                      <div className="text-xs text-slate-700">
-                        {adPlan.isOverallLoss
-                          ? `โดนค่าแอด ${adPlan.cpoPerOrder} บ./บิล สูงกว่ากำไรน้ำแก้วละ ~10–12 บ. — ต้องกด "กำหนดเอง" เท่านั้น!`
-                          : `หัก GP 32.1% + ต้นทุนแก้ว + ค่าแอด ${adPlan.adPerCup.toFixed(2)} บ./แก้ว แล้ว ยังเหลือกำไรเฉลี่ย +${adPlan.avgProfitPerCupWithAd.toFixed(2)} บ./แก้ว`}
+
+                      {adBidMode === 'auto32' ? (
+                        <button
+                          type="button"
+                          onClick={() => setAdBidMode('safe10')}
+                          className="w-full rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-extrabold text-white shadow-xs hover:bg-emerald-700 sm:w-auto"
+                        >
+                          ✅ เปลี่ยนเป็น &quot;กำหนดเอง {adPlan.manualCapBaht} บ./บิล&quot; ทันที
+                        </button>
+                      ) : (
+                        extraDiscountPct > 0 &&
+                        (adPlan.isOverallLoss || isPartialLoss) && (
+                          <button
+                            type="button"
+                            onClick={() => setExtraDiscountPct(0)}
+                            className="w-full rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-extrabold text-white shadow-xs hover:bg-emerald-700 sm:w-auto"
+                          >
+                            {adPlan.isOverallLoss
+                              ? '✅ ปิดส่วนลดเหลือ 0% (ยิงแอดอย่างเดียวตามคลิป)'
+                              : '✅ ปิดส่วนลดเหลือ 0%'}
+                          </button>
+                        )
+                      )}
+                    </div>
+
+                    {/* 3 Instant Plain-Thai Metric Tiles */}
+                    <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3 tabular-nums">
+                      <div className="rounded-xl bg-white p-3.5 shadow-2xs">
+                        <div className="text-[11px] font-bold text-slate-500">
+                          📱 เลขที่ต้องกรอกในแอป Grab
+                        </div>
+                        <div className="mt-1 text-base font-extrabold text-slate-900">
+                          งบ {adBudgetCap} บ./วัน
+                        </div>
+                        <div
+                          className={`mt-0.5 text-xs font-bold ${
+                            adBidMode === 'safe10' ? 'text-emerald-700' : 'text-rose-600'
+                          }`}
+                        >
+                          {adBidMode === 'safe10'
+                            ? `กด "กำหนดเอง" ใส่ ${adPlan.manualCapBaht} บ./บิล`
+                            : 'ปล่อยอัตโนมัติ (~32 บ./บิล — เสี่ยงขาดทุน!)'}
+                        </div>
+                      </div>
+
+                      <div className="rounded-xl bg-white p-3.5 shadow-2xs">
+                        <div className="text-[11px] font-bold text-slate-500">
+                          💰 คาดการณ์จริงต่อวัน ({adPlan.weeklyRange})
+                        </div>
+                        <div
+                          className={`mt-1 text-lg font-extrabold ${
+                            adPlan.estDailyProfit >= 0 ? 'text-emerald-700' : 'text-rose-600'
+                          }`}
+                        >
+                          กำไร {adPlan.estDailyProfit >= 0 ? '+' : ''}
+                          {Math.round(adPlan.estDailyProfit).toLocaleString()} บ./วัน
+                        </div>
+                        <div className="mt-0.5 text-xs text-slate-600">
+                          ~{adPlan.estOrdersPerDay} บิล/วัน · จ่ายแอดจริงแค่{' '}
+                          <strong className="text-slate-900">~{adPlan.estDailyAdSpend} บ.</strong>
+                          {adPlan.estDailyAdSpend < adBudgetCap ? ' (ไม่ถึงเพดาน!)' : ''}
+                        </div>
+                      </div>
+
+                      <div className="rounded-xl bg-white p-3.5 shadow-2xs">
+                        <div className="text-[11px] font-bold text-slate-500">
+                          🎁 เครดิตฟรีร้านใหม่ {adPlan.freeCreditBaht} บ.
+                        </div>
+                        <div className="mt-1 text-lg font-extrabold text-indigo-700">
+                          ยิงฟรี ~{adPlan.freeOrdersCount} ออเดอร์แรก
+                        </div>
+                        <div className="mt-0.5 text-xs text-slate-600">
+                          ใช้ได้ ~{adPlan.freeDaysCount} วัน · ไม่มีออเดอร์จ่าย{' '}
+                          <strong className="text-slate-900">0 บ.</strong>
+                        </div>
                       </div>
                     </div>
                   </div>
-
-                  {adBidMode === 'auto32' && (
-                    <button
-                      type="button"
-                      onClick={() => setAdBidMode('safe10')}
-                      className="w-full rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-extrabold text-white shadow-xs hover:bg-emerald-700 sm:w-auto"
-                    >
-                      ✅ เปลี่ยนเป็น &quot;กำหนดเอง {adPlan.manualCapBaht} บ./บิล&quot; ทันที
-                    </button>
-                  )}
-                </div>
-
-                {/* 3 Instant Plain-Thai Metric Tiles */}
-                <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3 tabular-nums">
-                  <div className="rounded-xl bg-white p-3.5 shadow-2xs">
-                    <div className="text-[11px] font-bold text-slate-500">
-                      📱 เลขที่ต้องกรอกในแอป Grab
-                    </div>
-                    <div className="mt-1 text-base font-extrabold text-slate-900">
-                      งบ {adBudgetCap} บ./วัน
-                    </div>
-                    <div
-                      className={`mt-0.5 text-xs font-bold ${
-                        adBidMode === 'safe10' ? 'text-emerald-700' : 'text-rose-600'
-                      }`}
-                    >
-                      {adBidMode === 'safe10'
-                        ? `กด "กำหนดเอง" ใส่ ${adPlan.manualCapBaht} บ./บิล`
-                        : 'ปล่อยอัตโนมัติ (~32 บ./บิล — เสี่ยงขาดทุน!)'}
-                    </div>
-                  </div>
-
-                  <div className="rounded-xl bg-white p-3.5 shadow-2xs">
-                    <div className="text-[11px] font-bold text-slate-500">
-                      💰 คาดการณ์จริงต่อวัน ({adPlan.weeklyRange})
-                    </div>
-                    <div
-                      className={`mt-1 text-lg font-extrabold ${
-                        adPlan.estDailyProfit >= 0 ? 'text-emerald-700' : 'text-rose-600'
-                      }`}
-                    >
-                      กำไร {adPlan.estDailyProfit >= 0 ? '+' : ''}
-                      {Math.round(adPlan.estDailyProfit).toLocaleString()} บ./วัน
-                    </div>
-                    <div className="mt-0.5 text-xs text-slate-600">
-                      ~{adPlan.estOrdersPerDay} บิล/วัน · จ่ายแอดจริงแค่{' '}
-                      <strong className="text-slate-900">~{adPlan.estDailyAdSpend} บ.</strong>
-                      {adPlan.estDailyAdSpend < adBudgetCap ? ' (ไม่ถึงเพดาน!)' : ''}
-                    </div>
-                  </div>
-
-                  <div className="rounded-xl bg-white p-3.5 shadow-2xs">
-                    <div className="text-[11px] font-bold text-slate-500">
-                      🎁 เครดิตฟรีร้านใหม่ {adPlan.freeCreditBaht} บ.
-                    </div>
-                    <div className="mt-1 text-lg font-extrabold text-indigo-700">
-                      ยิงฟรี ~{adPlan.freeOrdersCount} ออเดอร์แรก
-                    </div>
-                    <div className="mt-0.5 text-xs text-slate-600">
-                      ใช้ได้ ~{adPlan.freeDaysCount} วัน · ไม่มีออเดอร์จ่าย{' '}
-                      <strong className="text-slate-900">0 บ.</strong>
-                    </div>
-                  </div>
-                </div>
-              </div>
+                );
+              })()}
 
               {/* Optional Collapsible Extra Discount (OFF 0% by default per @aezs.tk) */}
               <div className="rounded-xl border border-slate-200 bg-slate-50/70 px-4 py-3">
