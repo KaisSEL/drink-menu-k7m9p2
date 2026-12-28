@@ -33,6 +33,7 @@ import { LaunchExportTab } from './components/LaunchExportTab';
 import { DailyOpsTab } from './components/DailyOpsTab';
 import { QuickAddModal, type QuickAddMode } from './components/QuickAddModal';
 import { SyncModal } from './components/SyncModal';
+import { ActivityLogModal } from './components/ActivityLogModal';
 import { SimpleModeView } from './components/SimpleModeView';
 import type { MenuItem } from './types/costing';
 
@@ -77,6 +78,8 @@ export default function App() {
     deleteDailyLog,
     loadDemoDailyLogs,
     clearDailyLogs,
+    addActivityNote,
+    clearActivityLogs,
     applySyncedState,
     resetDefaults,
     exportJson,
@@ -97,6 +100,7 @@ export default function App() {
   const [quickAddMode, setQuickAddMode] = useState<QuickAddMode>('menu');
   const [duplicateMenu, setDuplicateMenu] = useState<MenuItem | null>(null);
   const [syncOpen, setSyncOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
 
   const switchUiMode = (next: UiMode) => {
     if (isReadOnly) return;
@@ -332,6 +336,8 @@ export default function App() {
           isReadOnly={isReadOnly}
           canPublishOnline={isLocalEditor}
           isPublishing={isPublishing}
+          activityCount={state.activityLogs?.length ?? 0}
+          onOpenHistory={() => setHistoryOpen(true)}
           onPublishOnline={handlePublishOnline}
           onCopyOnlineLink={handleCopyOnlineLink}
           onSwitchToPro={() => switchUiMode('pro')}
@@ -368,6 +374,8 @@ export default function App() {
             onToggleHiddenCosts={(include) => updateHiddenCosts({ includeHiddenCosts: include })}
             onOpenQuickAdd={openQuickAdd}
             onOpenSync={() => setSyncOpen(true)}
+            activityCount={state.activityLogs?.length ?? 0}
+            onOpenHistory={() => setHistoryOpen(true)}
             onSwitchToSimple={() => switchUiMode('simple')}
             canPublishOnline={isLocalEditor}
             onPublishOnline={handlePublishOnline}
@@ -599,6 +607,16 @@ export default function App() {
           onNotify={showToast}
         />
       )}
+
+      {/* Activity Log / Change History Modal */}
+      <ActivityLogModal
+        open={historyOpen}
+        logs={state.activityLogs ?? []}
+        onClose={() => setHistoryOpen(false)}
+        onAddNote={addActivityNote}
+        onClearLogs={clearActivityLogs}
+        onNotify={showToast}
+      />
 
       {/* Toast Notification */}
       {toast && (

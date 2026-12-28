@@ -3,6 +3,7 @@ import {
   ChevronDown,
   CloudUpload,
   Coffee,
+  History,
   Link2,
   Package,
   Plus,
@@ -24,6 +25,8 @@ interface HeaderBarProps {
   onToggleHiddenCosts: (include: boolean) => void;
   onOpenQuickAdd: (mode: QuickAddMode) => void;
   onOpenSync: () => void;
+  activityCount: number;
+  onOpenHistory: () => void;
   onSwitchToSimple: () => void;
   canPublishOnline: boolean;
   onPublishOnline: () => void;
@@ -39,6 +42,8 @@ export function HeaderBar({
   onToggleHiddenCosts,
   onOpenQuickAdd,
   onOpenSync,
+  activityCount,
+  onOpenHistory,
   onSwitchToSimple,
   canPublishOnline,
   onPublishOnline,
@@ -94,6 +99,21 @@ export function HeaderBar({
               <span>{isPublishing ? 'กำลังอัปเดต...' : 'อัปเดตเว็บ'}</span>
             </button>
           )}
+          <button
+            type="button"
+            onClick={onOpenHistory}
+            className="flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-100"
+            title="ดูประวัติการแก้ไขและจดบันทึก"
+          >
+            <History className="h-3.5 w-3.5" />
+            <span>ประวัติ</span>
+            {activityCount > 0 && (
+              <span className="rounded-full bg-slate-900 px-1.5 py-0.5 text-[10px] font-extrabold text-white tabular-nums">
+                {activityCount}
+              </span>
+            )}
+          </button>
+
           <button
             type="button"
             onClick={onCopyOnlineLink}

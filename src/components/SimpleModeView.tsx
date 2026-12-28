@@ -8,6 +8,7 @@ import {
   Coffee,
   Copy,
   ExternalLink,
+  History,
   Link2,
   Lock,
   Megaphone,
@@ -56,6 +57,8 @@ interface SimpleModeViewProps {
   isReadOnly: boolean;
   canPublishOnline: boolean;
   isPublishing: boolean;
+  activityCount: number;
+  onOpenHistory: () => void;
   onPublishOnline: () => void;
   onCopyOnlineLink: () => void;
   onSwitchToPro: () => void;
@@ -88,6 +91,8 @@ export function SimpleModeView({
   isReadOnly,
   canPublishOnline,
   isPublishing,
+  activityCount,
+  onOpenHistory,
   onPublishOnline,
   onCopyOnlineLink,
   onSwitchToPro,
@@ -315,6 +320,21 @@ export function SimpleModeView({
                     <span>{isPublishing ? 'กำลังอัปเดต...' : 'อัปเดตเว็บ'}</span>
                   </button>
                 )}
+
+                <button
+                  type="button"
+                  onClick={onOpenHistory}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700 transition hover:bg-slate-100 sm:text-sm"
+                  title="ดูประวัติการแก้ไขและจดบันทึกของร้าน"
+                >
+                  <History className="h-4 w-4 text-slate-600" />
+                  <span>ประวัติ</span>
+                  {activityCount > 0 && (
+                    <span className="rounded-full bg-slate-900 px-1.5 py-0.5 text-[10px] font-extrabold text-white tabular-nums">
+                      {activityCount}
+                    </span>
+                  )}
+                </button>
 
                 <button
                   type="button"

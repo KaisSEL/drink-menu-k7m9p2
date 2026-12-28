@@ -150,6 +150,16 @@ export interface DailyLogEntry {
   note?: string;
 }
 
+export type ActivityCategory = 'menu' | 'ingredient' | 'packaging' | 'settings' | 'note';
+
+export interface ActivityLogEntry {
+  id: string;
+  timestamp: string; // ISO string
+  category: ActivityCategory;
+  summary: string;
+  coalesceKey?: string;
+}
+
 export interface AppState {
   version: number;
   settings: StoreSettings;
@@ -163,4 +173,5 @@ export interface AppState {
   grabAdsSim: GrabAdsSimConfig;
   launchChecklist?: Record<string, boolean>;
   dailyLogs?: DailyLogEntry[];
+  activityLogs?: ActivityLogEntry[];
 }

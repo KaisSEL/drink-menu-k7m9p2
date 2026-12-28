@@ -10,6 +10,8 @@ import {
 } from '../data/presets';
 import type { MenuMetrics } from '../lib/calculations';
 import type {
+  ActivityCategory,
+  ActivityLogEntry,
   AppState,
   ComboSet,
   DailyLogEntry,
@@ -24,6 +26,38 @@ import type {
 } from '../types/costing';
 
 const STORAGE_KEY = 'grabfood_drink_cost_v1';
+const MAX_ACTIVITY_LOGS = 200;
+
+function appendActivity(
+  prevLogs: ActivityLogEntry[] | undefined,
+  category: ActivityCategory,
+  summary: string,
+  coalesceKey?: string
+): ActivityLogEntry[] {
+  const existing = prevLogs ?? [];
+  const nowIso = new Date().toISOString();
+
+  if (
+    coalesceKey &&
+    existing.length > 0 &&
+    existing[0].coalesceKey === coalesceKey &&
+    Date.now() - Date.parse(existing[0].timestamp) < 8000
+  ) {
+    return [
+      { ...existing[0], timestamp: nowIso, summary },
+      ...existing.slice(1),
+    ];
+  }
+
+  const nextEntry: ActivityLogEntry = {
+    id: `act_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    timestamp: nowIso,
+    category,
+    summary,
+    coalesceKey,
+  };
+  return [nextEntry, ...existing].slice(0, MAX_ACTIVITY_LOGS);
+}
 
 function normalizeParsedState(parsed: Partial<AppState> | null | undefined): AppState {
   if (!parsed || typeof parsed !== 'object') return DEFAULT_APP_STATE;
@@ -107,6 +141,7 @@ function normalizeParsedState(parsed: Partial<AppState> | null | undefined): App
       ...(parsed.launchChecklist ?? {}),
     },
     dailyLogs: Array.isArray(parsed.dailyLogs) ? parsed.dailyLogs : [],
+    activityLogs: Array.isArray(parsed.activityLogs) ? parsed.activityLogs : [],
   };
 }
 
@@ -174,61 +209,141 @@ export function useAppState(options?: {
 
   const updateSettings = useCallback(
     (patch: Partial<StoreSettings>) => {
-      mutate((prev) => ({ ...prev, settings: { ...prev.settings, ...patch } }));
+      mutate((prev) => ({
+        ...prev,
+        settings: { ...prev.settings, ...patch },
+        activityLogs: appendActivity(
+          prev.activityLogs,
+          'settings',
+          patch.gpPercent !== undefined
+            ? `ปรับค่า GP เป็น ${patch.gpPercent}%`
+            : 'ปรับตั้งค่าร้าน / กำไรเป้าหมาย',
+          'settings'
+        ),
+      }));
     },
     [mutate]
   );
 
   const updateIngredient = useCallback(
     (id: string, patch: Partial<Ingredient>) => {
-      mutate((prev) => ({
-        ...prev,
-        ingredients: prev.ingredients.map((ing) => (ing.id === id ? { ...ing, ...patch } : ing)),
-      }));
+      mutate((prev) => {
+        const current = prev.ingredients.find((i) => i.id === id);
+        const name = patch.name ?? current?.name ?? id;
+        let summary = `แก้ไขวัตถุดิบ "${name}"`;
+        let key = `ing:${id}`;
+        if (patch.name !== undefined && current && patch.name !== current.name) {
+          summary = `เปลี่ยนชื่อวัตถุดิบเป็น "${patch.name}"`;
+          key = `ing:name:${id}`;
+        } else if (patch.packPrice !== undefined) {
+          summary = `แก้ราคาวัตถุดิบ "${name}" เป็น ${patch.packPrice} บ.`;
+          key = `ing:price:${id}`;
+        } else if (patch.packSize !== undefined) {
+          summary = `แก้ขนาดวัตถุดิบ "${name}" เป็น ${patch.packSize} ${current?.packUnit ?? ''}`.trim();
+          key = `ing:size:${id}`;
+        }
+        return {
+          ...prev,
+          ingredients: prev.ingredients.map((ing) => (ing.id === id ? { ...ing, ...patch } : ing)),
+          activityLogs: appendActivity(prev.activityLogs, 'ingredient', summary, key),
+        };
+      });
     },
     [mutate]
   );
 
   const addIngredient = useCallback(
     (item: Ingredient) => {
-      mutate((prev) => ({ ...prev, ingredients: [...prev.ingredients, item] }));
+      mutate((prev) => ({
+        ...prev,
+        ingredients: [...prev.ingredients, item],
+        activityLogs: appendActivity(
+          prev.activityLogs,
+          'ingredient',
+          `เพิ่มวัตถุดิบใหม่ "${item.name}" (${item.packPrice} บ.)`
+        ),
+      }));
     },
     [mutate]
   );
 
   const deleteIngredient = useCallback(
     (id: string) => {
-      mutate((prev) => ({
-        ...prev,
-        ingredients: prev.ingredients.filter((ing) => ing.id !== id),
-      }));
+      mutate((prev) => {
+        const found = prev.ingredients.find((ing) => ing.id === id);
+        return {
+          ...prev,
+          ingredients: prev.ingredients.filter((ing) => ing.id !== id),
+          activityLogs: appendActivity(
+            prev.activityLogs,
+            'ingredient',
+            `ลบวัตถุดิบ "${found?.name ?? id}"`
+          ),
+        };
+      });
     },
     [mutate]
   );
 
   const updatePackaging = useCallback(
     (id: string, patch: Partial<PackagingItem>) => {
-      mutate((prev) => ({
-        ...prev,
-        packaging: prev.packaging.map((p) => (p.id === id ? { ...p, ...patch } : p)),
-      }));
+      mutate((prev) => {
+        const current = prev.packaging.find((p) => p.id === id);
+        const name = patch.name ?? current?.name ?? id;
+        let summary = `แก้ไขแพ็กเกจ "${name}"`;
+        let key = `pkg:${id}`;
+        if (patch.name !== undefined && current && patch.name !== current.name) {
+          summary = `เปลี่ยนชื่อแพ็กเกจเป็น "${patch.name}"`;
+          key = `pkg:name:${id}`;
+        } else if (patch.packPrice !== undefined) {
+          summary = `แก้ราคา "${name}" เป็น ${patch.packPrice} บ./แพ็ก`;
+          key = `pkg:price:${id}`;
+        } else if (patch.packQty !== undefined) {
+          summary = `แก้จำนวน "${name}" เป็น ${patch.packQty} ${current?.unitLabel ?? 'ชิ้น'}`;
+          key = `pkg:qty:${id}`;
+        } else if (patch.active !== undefined) {
+          summary = `${patch.active ? 'เปิดใช้' : 'ปิดใช้'} "${name}"`;
+          key = `pkg:active:${id}`;
+        }
+        return {
+          ...prev,
+          packaging: prev.packaging.map((p) => (p.id === id ? { ...p, ...patch } : p)),
+          activityLogs: appendActivity(prev.activityLogs, 'packaging', summary, key),
+        };
+      });
     },
     [mutate]
   );
 
   const addPackaging = useCallback(
     (item: PackagingItem) => {
-      mutate((prev) => ({ ...prev, packaging: [...prev.packaging, item] }));
+      mutate((prev) => ({
+        ...prev,
+        packaging: [...prev.packaging, item],
+        activityLogs: appendActivity(
+          prev.activityLogs,
+          'packaging',
+          `เพิ่มแพ็กเกจใหม่ "${item.name}" (${item.packPrice} บ.)`
+        ),
+      }));
     },
     [mutate]
   );
 
   const deletePackaging = useCallback(
     (id: string) => {
-      mutate((prev) => ({
-        ...prev,
-        packaging: prev.packaging.filter((p) => p.id !== id),
-      }));
+      mutate((prev) => {
+        const found = prev.packaging.find((p) => p.id === id);
+        return {
+          ...prev,
+          packaging: prev.packaging.filter((p) => p.id !== id),
+          activityLogs: appendActivity(
+            prev.activityLogs,
+            'packaging',
+            `ลบแพ็กเกจ "${found?.name ?? id}"`
+          ),
+        };
+      });
     },
     [mutate]
   );
@@ -244,6 +359,11 @@ export function useAppState(options?: {
         const override = MAKRO_PACKAGING_OVERRIDES[pkg.id];
         return override ? { ...pkg, ...override } : pkg;
       }),
+      activityLogs: appendActivity(
+        prev.activityLogs,
+        'packaging',
+        'สลับไปใช้ราคาขายส่งแม็คโคร (20oz 3.21 บ. / 16oz 2.82 บ.)'
+      ),
     }));
   }, [mutate]);
 
@@ -252,15 +372,43 @@ export function useAppState(options?: {
       ...prev,
       ingredients: DEFAULT_APP_STATE.ingredients,
       packaging: DEFAULT_APP_STATE.packaging,
+      activityLogs: appendActivity(
+        prev.activityLogs,
+        'packaging',
+        'สลับกลับไปใช้ราคาประมาณการเดิม (6.00 / 5.30 บ.)'
+      ),
     }));
   }, [mutate]);
 
   const updateMenu = useCallback(
     (id: string, patch: Partial<MenuItem>) => {
-      mutate((prev) => ({
-        ...prev,
-        menus: prev.menus.map((m) => (m.id === id ? { ...m, ...patch } : m)),
-      }));
+      mutate((prev) => {
+        const current = prev.menus.find((m) => m.id === id);
+        const name = patch.name ?? current?.name ?? id;
+        let summary = `แก้ไขเมนู "${name}"`;
+        let key = `menu:${id}`;
+        if (patch.name !== undefined && current && patch.name !== current.name) {
+          summary = `เปลี่ยนชื่อเมนูเป็น "${patch.name}"`;
+          key = `menu:name:${id}`;
+        } else if (patch.sellingPrice !== undefined) {
+          summary = `ปรับราคาขาย "${name}" เป็น ${patch.sellingPrice} บ.`;
+          key = `menu:price:${id}`;
+        } else if (patch.cupSize !== undefined) {
+          summary = `เปลี่ยนขนาดแก้ว "${name}" เป็น ${patch.cupSize === '16oz' ? '16 oz' : '20 oz'}`;
+          key = `menu:cup:${id}`;
+        } else if (patch.active !== undefined) {
+          summary = `${patch.active ? 'เปิดขาย' : 'ปิดพัก'}เมนู "${name}"`;
+          key = `menu:active:${id}`;
+        } else if (patch.recipe !== undefined) {
+          summary = `แก้สูตรชง "${name}" (${patch.recipe.length} ส่วนผสม)`;
+          key = `menu:recipe:${id}`;
+        }
+        return {
+          ...prev,
+          menus: prev.menus.map((m) => (m.id === id ? { ...m, ...patch } : m)),
+          activityLogs: appendActivity(prev.activityLogs, 'menu', summary, key),
+        };
+      });
     },
     [mutate]
   );
@@ -270,6 +418,11 @@ export function useAppState(options?: {
       mutate((prev) => ({
         ...prev,
         menus: prev.menus.map((m) => ({ ...m, active })),
+        activityLogs: appendActivity(
+          prev.activityLogs,
+          'menu',
+          active ? 'เปิดขายครบทุกเมนู' : 'ปิดพักทุกเมนูชั่วคราว'
+        ),
       }));
     },
     [mutate]
@@ -278,6 +431,12 @@ export function useAppState(options?: {
   const applyPricingPlan = useCallback(
     (plan: 'handoff' | 'promo_ready' | 'aezs', metricsList: MenuMetrics[]) => {
       const metricsMap = new Map(metricsList.map((m) => [m.menu.id, m]));
+      const planLabel =
+        plan === 'promo_ready'
+          ? 'ตั้งราคาเผื่อจัดโปรลด 15% ทุกเมนู'
+          : plan === 'aezs'
+            ? 'ปรับราคาทุกเมนูตามสูตร @aezs.tk'
+            : 'ปรับราคาทุกเมนูกลับเป็นแผนฐานเดิม';
       mutate((prev) => ({
         ...prev,
         menus: prev.menus.map((menu) => {
@@ -300,6 +459,7 @@ export function useAppState(options?: {
             sellingPrice: m ? roundToFriendlyPrice(m.aezsFormulaPrice) : menu.sellingPrice,
           };
         }),
+        activityLogs: appendActivity(prev.activityLogs, 'menu', planLabel),
       }));
     },
     [mutate]
@@ -307,24 +467,51 @@ export function useAppState(options?: {
 
   const addMenu = useCallback(
     (item: MenuItem) => {
-      mutate((prev) => ({ ...prev, menus: [...prev.menus, item] }));
+      mutate((prev) => ({
+        ...prev,
+        menus: [...prev.menus, item],
+        activityLogs: appendActivity(
+          prev.activityLogs,
+          'menu',
+          `เพิ่มเมนูใหม่ "${item.name}" (${item.sellingPrice} บ. · ${item.cupSize === '16oz' ? '16 oz' : '20 oz'})`
+        ),
+      }));
     },
     [mutate]
   );
 
   const deleteMenu = useCallback(
     (id: string) => {
-      mutate((prev) => ({
-        ...prev,
-        menus: prev.menus.filter((m) => m.id !== id),
-      }));
+      mutate((prev) => {
+        const found = prev.menus.find((m) => m.id === id);
+        return {
+          ...prev,
+          menus: prev.menus.filter((m) => m.id !== id),
+          activityLogs: appendActivity(
+            prev.activityLogs,
+            'menu',
+            `ลบเมนู "${found?.name ?? id}"`
+          ),
+        };
+      });
     },
     [mutate]
   );
 
   const updateHiddenCosts = useCallback(
     (patch: Partial<HiddenCostConfig>) => {
-      mutate((prev) => ({ ...prev, hiddenCosts: { ...prev.hiddenCosts, ...patch } }));
+      mutate((prev) => ({
+        ...prev,
+        hiddenCosts: { ...prev.hiddenCosts, ...patch },
+        activityLogs: appendActivity(
+          prev.activityLogs,
+          'settings',
+          patch.includeHiddenCosts !== undefined
+            ? `${patch.includeHiddenCosts ? 'เปิด' : 'ปิด'}หักเผื่อของหก+ค่าน้ำไฟ`
+            : 'ปรับต้นทุนแฝง (Waste / น้ำไฟ / ค่าแรง)',
+          'hidden_costs'
+        ),
+      }));
     },
     [mutate]
   );
@@ -496,6 +683,22 @@ export function useAppState(options?: {
     [applySyncedState, isReadOnly]
   );
 
+  const addActivityNote = useCallback(
+    (note: string) => {
+      const trimmed = note.trim();
+      if (!trimmed) return;
+      mutate((prev) => ({
+        ...prev,
+        activityLogs: appendActivity(prev.activityLogs, 'note', `📝 ${trimmed}`),
+      }));
+    },
+    [mutate]
+  );
+
+  const clearActivityLogs = useCallback(() => {
+    mutate((prev) => ({ ...prev, activityLogs: [] }));
+  }, [mutate]);
+
   return {
     state,
     updateSettings,
@@ -527,6 +730,8 @@ export function useAppState(options?: {
     deleteDailyLog,
     loadDemoDailyLogs,
     clearDailyLogs,
+    addActivityNote,
+    clearActivityLogs,
     applySyncedState,
     resetDefaults,
     exportJson,
