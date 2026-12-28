@@ -1227,84 +1227,74 @@ export function SimpleModeView({
                 </p>
               </div>
 
-              {/* Row 1: Daily Budget Cap (Presets + Custom Baht Input) */}
+              {/* Row 1: Daily Budget Cap (Big Direct Input First + Quick-Pick Pills incl. 50 & 100) */}
               <div>
                 <div className="text-xs font-bold text-slate-700 sm:text-sm">
-                  1. อยากตั้งงบสูงสุดวันละกี่บาท? (เป็นเพดาน — ถ้าไม่มีออเดอร์จากแอด จ่าย 0 บาท)
-                </div>
-                <div className="mt-2 grid grid-cols-2 gap-2 text-xs font-bold sm:grid-cols-4 sm:text-sm">
-                  {(
-                    [
-                      { val: 200, label: '200 บ./วัน', sub: 'ขั้นต่ำ' },
-                      { val: 300, label: '300 บ./วัน', sub: 'คลิปแนะนำ ⭐' },
-                      { val: 400, label: '400 บ./วัน', sub: 'กลางๆ' },
-                      { val: 500, label: '500 บ./วัน', sub: 'เร่งยอด' },
-                    ] as const
-                  ).map((opt) => (
-                    <button
-                      key={opt.val}
-                      type="button"
-                      onClick={() => setAdBudgetCap(opt.val)}
-                      className={`rounded-xl border-2 px-2 py-2.5 text-center transition ${
-                        adBudgetCap === opt.val
-                          ? 'border-emerald-600 bg-emerald-600 text-white shadow-xs'
-                          : 'border-slate-200 bg-slate-50 text-slate-800 hover:bg-slate-100'
-                      }`}
-                    >
-                      <div className="text-sm font-extrabold sm:text-base">{opt.label}</div>
-                      <div
-                        className={`mt-0.5 text-[11px] ${
-                          adBudgetCap === opt.val ? 'text-emerald-100' : 'text-slate-500'
-                        }`}
-                      >
-                        {opt.sub}
-                      </div>
-                    </button>
-                  ))}
+                  1. กรอกงบที่จะจ่ายต่อวันได้เลย (บาท/วัน — ถ้าไม่มีออเดอร์จากแอด จ่าย 0 บาท)
                 </div>
 
-                {/* Custom Daily Budget Stepper + Direct Input */}
-                <div className="mt-2.5 flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 p-2 tabular-nums">
-                  <span className="hidden shrink-0 pl-1 text-xs font-bold text-slate-600 sm:inline">
-                    หรือกำหนดเอง:
-                  </span>
+                {/* Big Prominent Direct Input + -50/+50 Stepper */}
+                <div className="mt-2 flex items-center gap-2 tabular-nums">
                   <button
                     type="button"
                     onClick={() => setAdBudgetCap((v) => Math.max(0, v - 50))}
-                    className="h-10 w-12 shrink-0 rounded-lg border border-slate-300 bg-white text-sm font-extrabold text-slate-700 hover:bg-slate-100"
+                    className="h-12 w-14 shrink-0 rounded-xl border border-slate-300 bg-slate-50 text-base font-extrabold text-slate-700 hover:bg-slate-100"
                     aria-label="ลดงบต่อวัน 50 บาท"
                   >
                     -50
                   </button>
-                  <div className="flex min-w-0 flex-1 items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5">
+                  <div className="flex min-w-0 flex-1 items-center gap-2 rounded-xl border-2 border-emerald-500 bg-white px-3.5 shadow-2xs focus-within:ring-2 focus-within:ring-emerald-200">
                     <input
                       type="number"
                       min={0}
-                      step={50}
-                      value={adBudgetCap}
-                      onChange={(e) =>
-                        setAdBudgetCap(Math.max(0, Number(e.target.value) || 0))
-                      }
-                      aria-label="งบโฆษณาสูงสุดต่อวัน (บาท)"
-                      className="h-10 w-full min-w-0 flex-1 bg-transparent text-center text-base font-extrabold text-slate-900 focus:outline-none"
+                      step={10}
+                      placeholder="เช่น 100"
+                      value={adBudgetCap === 0 ? '' : adBudgetCap}
+                      onChange={(e) => {
+                        const raw = e.target.value;
+                        setAdBudgetCap(raw === '' ? 0 : Math.max(0, Number(raw) || 0));
+                      }}
+                      aria-label="กรอกงบโฆษณาต่อวัน (บาท)"
+                      className="h-12 w-full min-w-0 flex-1 bg-transparent text-center text-2xl font-extrabold text-slate-900 placeholder:text-base placeholder:font-medium placeholder:text-slate-400 focus:outline-none"
                     />
-                    <span className="shrink-0 text-xs font-bold text-slate-500">บ./วัน</span>
+                    <span className="shrink-0 text-sm font-bold text-slate-500">บ./วัน</span>
                   </div>
                   <button
                     type="button"
                     onClick={() => setAdBudgetCap((v) => v + 50)}
-                    className="h-10 w-12 shrink-0 rounded-lg border border-slate-300 bg-white text-sm font-extrabold text-slate-700 hover:bg-slate-100"
+                    className="h-12 w-14 shrink-0 rounded-xl border border-slate-300 bg-slate-50 text-base font-extrabold text-slate-700 hover:bg-slate-100"
                     aria-label="เพิ่มงบต่อวัน 50 บาท"
                   >
                     +50
                   </button>
                 </div>
 
-                {adBudgetCap > 0 && adBudgetCap < 200 && (
-                  <p className="mt-1.5 text-xs font-semibold text-amber-700">
-                    หมายเหตุ: ในแอป GrabMerchant งบขั้นต่ำต่อวันอยู่ที่ประมาณ 200 บ.
-                  </p>
-                )}
+                {/* Quick-Pick Presets (including 50 & 100) */}
+                <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs font-bold tabular-nums">
+                  <span className="text-slate-500">เลือกด่วน:</span>
+                  {(
+                    [
+                      { val: 50, label: '50 บ.' },
+                      { val: 100, label: '100 บ.' },
+                      { val: 200, label: '200 บ.' },
+                      { val: 300, label: '300 บ. ⭐' },
+                      { val: 500, label: '500 บ.' },
+                    ] as const
+                  ).map((opt) => (
+                    <button
+                      key={opt.val}
+                      type="button"
+                      onClick={() => setAdBudgetCap(opt.val)}
+                      className={`rounded-lg px-3 py-1.5 transition ${
+                        adBudgetCap === opt.val
+                          ? 'bg-emerald-600 text-white shadow-2xs'
+                          : 'border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
               </div>
 
               {/* Row 2: Average Cups Per Order */}
@@ -1434,12 +1424,14 @@ export function SimpleModeView({
                           min={0}
                           max={100}
                           step={1}
-                          value={adPlan.activeManualBaht}
-                          onChange={(e) =>
-                            setCustomCpoBaht(Math.max(0, Number(e.target.value) || 0))
-                          }
+                          placeholder="0"
+                          value={adPlan.activeManualBaht === 0 ? '' : adPlan.activeManualBaht}
+                          onChange={(e) => {
+                            const raw = e.target.value;
+                            setCustomCpoBaht(raw === '' ? 0 : Math.max(0, Number(raw) || 0));
+                          }}
                           aria-label="ยอมจ่ายค่าแอดต่อออเดอร์ (บาท)"
-                          className="h-11 w-full min-w-0 flex-1 bg-transparent text-center text-xl font-extrabold text-slate-900 focus:outline-none"
+                          className="h-11 w-full min-w-0 flex-1 bg-transparent text-center text-xl font-extrabold text-slate-900 placeholder:text-slate-400 focus:outline-none"
                         />
                         <span className="shrink-0 text-xs font-bold text-slate-500">
                           บ./บิล
