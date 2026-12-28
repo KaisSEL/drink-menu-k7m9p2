@@ -1,0 +1,17 @@
+{
+  "name": "GrabFood Drink Cost Studio (20 oz)",
+  "short_name": "DrinkCost 20oz",
+  "description": "ระบบคำนวณต้นทุน ตั้งราคาขาย จุดคุ้มทุน จำลองโปร/GrabAds บันทึกขายจริง และใบสั่งซื้อ Makro สำหรับร้านน้ำ 20 oz",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#f8fafc",
+  "theme_color": "#059669",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

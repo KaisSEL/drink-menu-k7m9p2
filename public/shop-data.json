@@ -1,0 +1,908 @@
+{
+  "version": 2,
+  "settings": {
+    "gpPercent": 30,
+    "vatOnGpPercent": 7,
+    "targetProfitPerCup": 15,
+    "aezsAdBufferPct": 10
+  },
+  "ingredients": [
+    {
+      "id": "sweetened_cond",
+      "name": "ครีมเทียมข้นหวาน",
+      "category": "dairy",
+      "packPrice": 115,
+      "packSize": 2000,
+      "packUnit": "g",
+      "calcUnit": "ml",
+      "densityGPerMl": 1.3,
+      "isEstimated": false,
+      "note": "2,000 ก. ความหนาแน่น ~1.3 ก./มล. ≈ 1,538 มล."
+    },
+    {
+      "id": "evap_milk",
+      "name": "ครีมเทียมข้นจืด",
+      "category": "dairy",
+      "packPrice": 58,
+      "packSize": 1000,
+      "packUnit": "ml",
+      "calcUnit": "ml",
+      "isEstimated": false,
+      "note": "กล่อง 1,000 มล."
+    },
+    {
+      "id": "dreamy",
+      "name": "ครีมเทียม Dreamy",
+      "category": "powder",
+      "packPrice": 58,
+      "packSize": 400,
+      "packUnit": "g",
+      "calcUnit": "g",
+      "gramsPerTbsp": 8,
+      "isEstimated": true,
+      "note": "รอยืนยันขนาดถุง 400 ก. หรือ 1,000 ก. (1 ชต. ≈ 8 ก.)"
+    },
+    {
+      "id": "white_sugar",
+      "name": "น้ำตาลทรายขาว",
+      "category": "sugar",
+      "packPrice": 27,
+      "packSize": 1000,
+      "packUnit": "g",
+      "calcUnit": "g",
+      "gramsPerTbsp": 12.5,
+      "isEstimated": false,
+      "note": "26–27 บ./กก. คำนวณที่ 27 บ. (1 ชต. ≈ 12.5 ก.)"
+    },
+    {
+      "id": "brown_sugar",
+      "name": "น้ำตาลทรายแดง (มิตรผล)",
+      "category": "sugar",
+      "packPrice": 27,
+      "packSize": 1000,
+      "packUnit": "g",
+      "calcUnit": "g",
+      "gramsPerTbsp": 12,
+      "isEstimated": false,
+      "note": "1 ชต. ≈ 12 ก."
+    },
+    {
+      "id": "lime",
+      "name": "มะนาวสด",
+      "category": "fresh",
+      "packPrice": 20,
+      "packSize": 5,
+      "packUnit": "piece",
+      "calcUnit": "ml",
+      "yieldMlPerPiece": 17.5,
+      "isEstimated": false,
+      "note": "5 ลูก 20 บ. (4 บ./ลูก · คั้นเฉลี่ย ~17.5 มล./ลูก)"
+    },
+    {
+      "id": "syrup_fruit",
+      "name": "ไซรัป (บลูเลม่อน / สตรอว์เบอร์รีสควอช / ลิ้นจี่)",
+      "category": "syrup",
+      "packPrice": 84,
+      "packSize": 760,
+      "packUnit": "ml",
+      "calcUnit": "ml",
+      "isEstimated": false,
+      "note": "ขวด 760 มล."
+    },
+    {
+      "id": "hales_red",
+      "name": "น้ำแดงเฮลซ์บลูบอย",
+      "category": "syrup",
+      "packPrice": 69,
+      "packSize": 710,
+      "packUnit": "ml",
+      "calcUnit": "ml",
+      "isEstimated": false,
+      "note": "ขวด 710 มล."
+    },
+    {
+      "id": "fresh_milk",
+      "name": "นมสด",
+      "category": "dairy",
+      "packPrice": 99.75,
+      "packSize": 2000,
+      "packUnit": "ml",
+      "calcUnit": "ml",
+      "isEstimated": false,
+      "note": "แกลลอน 2,000 มล."
+    },
+    {
+      "id": "cocoa_tulip",
+      "name": "ผงโกโก้ ทิวลิปสีเข้ม",
+      "category": "powder",
+      "packPrice": 212,
+      "packSize": 440,
+      "packUnit": "g",
+      "calcUnit": "g",
+      "gramsPerTbsp": 7.5,
+      "isEstimated": false,
+      "note": "เปลี่ยนจากโกโก้ดัทช์ 160 ก. 160 บ. (1 ชต. ≈ 7.5 ก.)"
+    },
+    {
+      "id": "thai_tea",
+      "name": "ผงชาไทย ตรามือ สูตรต้นตำรับ",
+      "category": "powder",
+      "packPrice": 127,
+      "packSize": 450,
+      "packUnit": "g",
+      "calcUnit": "g",
+      "gramsPerTbsp": 6.5,
+      "isEstimated": false,
+      "note": "กระป๋องใหญ่ 450 ก. จ่ายจริง 127 บ. (ราคาป้าย 150 บ. · 1 ชต. ≈ 6.5 ก.)"
+    },
+    {
+      "id": "green_tea",
+      "name": "ผงชาเขียว",
+      "category": "powder",
+      "packPrice": 90,
+      "packSize": 200,
+      "packUnit": "g",
+      "calcUnit": "g",
+      "gramsPerTbsp": 6.5,
+      "isEstimated": true,
+      "note": "ค่าประมาณการ (~90 บ./200 ก.) รอใส่ราคาซื้อจริง"
+    },
+    {
+      "id": "soda",
+      "name": "โซดา (ขวด 325 มล.)",
+      "category": "mixer",
+      "packPrice": 9.5,
+      "packSize": 325,
+      "packUnit": "ml",
+      "calcUnit": "ml",
+      "isEstimated": true,
+      "note": "ค่าประมาณการ (~9.50 บ./ขวด) รอใส่ราคาซื้อจริง"
+    },
+    {
+      "id": "coffee_powder",
+      "name": "ผงกาแฟ / เมล็ดกาแฟคั่วบด",
+      "category": "powder",
+      "packPrice": 135,
+      "packSize": 400,
+      "packUnit": "g",
+      "calcUnit": "g",
+      "gramsPerTbsp": 8,
+      "isEstimated": true,
+      "note": "ค่าประมาณการ (~135 บ./400 ก. · 1 ชต. ≈ 8 ก.) รอใส่ราคาซื้อจริง"
+    }
+  ],
+  "packaging": [
+    {
+      "id": "cup_20oz",
+      "name": "แก้วพลาสติก 20 oz",
+      "packPrice": 125,
+      "packQty": 50,
+      "unitLabel": "ใบ",
+      "active": true,
+      "isEstimated": true,
+      "appliesTo": "20oz",
+      "note": "ค่าประมาณการ (2.50 บ./แก้ว) รอใส่ราคาซื้อจริง"
+    },
+    {
+      "id": "cup_16oz",
+      "name": "แก้วพลาสติก 16 oz",
+      "packPrice": 105,
+      "packQty": 50,
+      "unitLabel": "ใบ",
+      "active": true,
+      "isEstimated": true,
+      "appliesTo": "16oz",
+      "note": "ค่าประมาณการ (2.10 บ./แก้ว) รอใส่ราคาซื้อจริง"
+    },
+    {
+      "id": "lid_or_film",
+      "name": "ฝาแก้ว / ฟิล์มซีลปากแก้ว",
+      "packPrice": 45,
+      "packQty": 50,
+      "unitLabel": "ชิ้น",
+      "active": true,
+      "isEstimated": true,
+      "appliesTo": "all",
+      "note": "ใช้ร่วมกันได้ทั้ง 16 & 20 oz (0.90 บ./แก้ว) รอใส่ราคาจริง"
+    },
+    {
+      "id": "straw",
+      "name": "หลอดดูดห่อพลาสติก",
+      "packPrice": 30,
+      "packQty": 100,
+      "unitLabel": "เส้น",
+      "active": true,
+      "isEstimated": true,
+      "appliesTo": "all",
+      "note": "ค่าประมาณการ (0.30 บ./แก้ว) รอใส่ราคาซื้อจริง"
+    },
+    {
+      "id": "carry_bag",
+      "name": "ถุงหิ้ว / ถุงแยกน้ำแข็ง",
+      "packPrice": 50,
+      "packQty": 50,
+      "unitLabel": "ใบ",
+      "active": true,
+      "isEstimated": true,
+      "appliesTo": "all",
+      "note": "ค่าประมาณการ (1.00 บ./แก้ว) รอใส่ราคาซื้อจริง"
+    },
+    {
+      "id": "ice",
+      "name": "น้ำแข็ง (แก้ว 20 oz)",
+      "packPrice": 39,
+      "packQty": 30,
+      "unitLabel": "แก้ว",
+      "active": true,
+      "isEstimated": true,
+      "appliesTo": "20oz",
+      "note": "ค่าประมาณการ (1.30 บ./แก้ว 20 oz) รอใส่ราคาซื้อจริง"
+    },
+    {
+      "id": "ice_16oz",
+      "name": "น้ำแข็ง (แก้ว 16 oz)",
+      "packPrice": 39,
+      "packQty": 39,
+      "unitLabel": "แก้ว",
+      "active": true,
+      "isEstimated": true,
+      "appliesTo": "16oz",
+      "note": "ค่าประมาณการ (1.00 บ./แก้ว 16 oz) รอใส่ราคาซื้อจริง"
+    },
+    {
+      "id": "zip_ice_bag",
+      "name": "ถุงซิปแยกน้ำแข็ง (เดลิเวอรี)",
+      "packPrice": 55,
+      "packQty": 100,
+      "unitLabel": "ใบ",
+      "active": false,
+      "isEstimated": false,
+      "appliesTo": "all",
+      "note": "ตัวเลือกเสริม (0.55 บ./แก้ว) เปิดใช้เมื่อลูกค้าขอแยกน้ำแข็ง"
+    }
+  ],
+  "menus": [
+    {
+      "id": "cocoa",
+      "name": "โกโก้เย็น (อัปเดต)",
+      "category": "cocoa",
+      "sellingPrice": 55,
+      "cupSize": "20oz",
+      "active": true,
+      "salesMixPct": 16,
+      "waterNote": "น้ำร้อน 100 มล.",
+      "brewSteps": "ละลายผงโกโก้+ครีมเทียมในน้ำร้อน 100 มล. เติมข้นหวาน+ข้นจืด คนเข้ากัน เทใส่น้ำแข็งเต็มแก้ว 20 oz",
+      "extraCostPerCup": 0,
+      "addOns": [
+        {
+          "id": "ao_ice",
+          "name": "แยกน้ำแข็งใส่ถุงซิป",
+          "extraPrice": 3,
+          "extraCost": 0.55,
+          "enabled": true
+        },
+        {
+          "id": "ao_shot",
+          "name": "เพิ่มช็อตโกโก้เข้มข้น (+1 ชต.)",
+          "extraPrice": 10,
+          "extraCost": 3.61,
+          "enabled": true
+        }
+      ],
+      "recipe": [
+        {
+          "ingredientId": "cocoa_tulip",
+          "amount": 3,
+          "unit": "tbsp"
+        },
+        {
+          "ingredientId": "dreamy",
+          "amount": 1,
+          "unit": "tbsp"
+        },
+        {
+          "ingredientId": "sweetened_cond",
+          "amount": 40,
+          "unit": "ml"
+        },
+        {
+          "ingredientId": "evap_milk",
+          "amount": 30,
+          "unit": "ml"
+        }
+      ],
+      "note": "ถ้าลดผงโกโก้เป็น 2 ชต. กำไรพื้นฐานจะเพิ่มเป็น +18.23 บ."
+    },
+    {
+      "id": "fresh_milk_iced",
+      "name": "นมสดเย็น",
+      "category": "milk",
+      "sellingPrice": 45,
+      "cupSize": "20oz",
+      "active": true,
+      "salesMixPct": 8,
+      "brewSteps": "ผสมนมสด 150 มล. + ข้นหวาน 40 มล. + ข้นจืด 40 มล. คนให้ละลายดี เทใส่น้ำแข็งเต็มแก้ว 20 oz",
+      "extraCostPerCup": 0,
+      "addOns": [
+        {
+          "id": "ao_ice",
+          "name": "แยกน้ำแข็งใส่ถุงซิป",
+          "extraPrice": 3,
+          "extraCost": 0.55,
+          "enabled": true
+        }
+      ],
+      "recipe": [
+        {
+          "ingredientId": "fresh_milk",
+          "amount": 150,
+          "unit": "ml"
+        },
+        {
+          "ingredientId": "evap_milk",
+          "amount": 40,
+          "unit": "ml"
+        },
+        {
+          "ingredientId": "sweetened_cond",
+          "amount": 40,
+          "unit": "ml"
+        }
+      ]
+    },
+    {
+      "id": "pink_milk",
+      "name": "นมชมพู",
+      "category": "milk",
+      "sellingPrice": 45,
+      "cupSize": "20oz",
+      "active": true,
+      "salesMixPct": 9,
+      "brewSteps": "ผสมนมสด 150 มล. + ข้นจืด 40 มล. + เฮลซ์บลูบอย 50 มล. คนให้เข้ากัน เทใส่น้ำแข็ง 20 oz",
+      "extraCostPerCup": 0,
+      "addOns": [
+        {
+          "id": "ao_ice",
+          "name": "แยกน้ำแข็งใส่ถุงซิป",
+          "extraPrice": 3,
+          "extraCost": 0.55,
+          "enabled": true
+        }
+      ],
+      "recipe": [
+        {
+          "ingredientId": "fresh_milk",
+          "amount": 150,
+          "unit": "ml"
+        },
+        {
+          "ingredientId": "evap_milk",
+          "amount": 40,
+          "unit": "ml"
+        },
+        {
+          "ingredientId": "hales_red",
+          "amount": 50,
+          "unit": "ml"
+        }
+      ]
+    },
+    {
+      "id": "thai_tea_iced",
+      "name": "ชาไทย",
+      "category": "tea",
+      "sellingPrice": 45,
+      "cupSize": "20oz",
+      "active": true,
+      "salesMixPct": 18,
+      "waterNote": "น้ำชา 150–175 มล.",
+      "brewSteps": "ชงชาตรามือ 2.5 ชต. แช่ 2 นาทีกรองน้ำชา ผสมครีมเทียม+น้ำตาลแดง+ข้นหวาน+ข้นจืด เทใส่น้ำแข็ง 20 oz",
+      "extraCostPerCup": 0,
+      "addOns": [
+        {
+          "id": "ao_ice",
+          "name": "แยกน้ำแข็งใส่ถุงซิป",
+          "extraPrice": 3,
+          "extraCost": 0.55,
+          "enabled": true
+        },
+        {
+          "id": "ao_shot",
+          "name": "เพิ่มช็อตชาเข้มข้น (+1 ชต.)",
+          "extraPrice": 10,
+          "extraCost": 1.83,
+          "enabled": true
+        }
+      ],
+      "recipe": [
+        {
+          "ingredientId": "thai_tea",
+          "amount": 2.5,
+          "unit": "tbsp"
+        },
+        {
+          "ingredientId": "dreamy",
+          "amount": 1,
+          "unit": "tbsp"
+        },
+        {
+          "ingredientId": "brown_sugar",
+          "amount": 1,
+          "unit": "tbsp"
+        },
+        {
+          "ingredientId": "sweetened_cond",
+          "amount": 30,
+          "unit": "ml"
+        },
+        {
+          "ingredientId": "evap_milk",
+          "amount": 30,
+          "unit": "ml"
+        }
+      ]
+    },
+    {
+      "id": "lemon_tea",
+      "name": "ชามะนาว",
+      "category": "tea",
+      "sellingPrice": 45,
+      "cupSize": "16oz",
+      "active": true,
+      "salesMixPct": 7,
+      "waterNote": "น้ำชา 150 มล.",
+      "brewSteps": "ชงใบชา 1.5 ชต. ละลายน้ำตาลแดง+ขาว พออุ่นเติมน้ำมะนาวสด 25 มล. คนเข้ากัน เทใส่น้ำแข็งแก้ว 16 oz",
+      "extraCostPerCup": 0,
+      "addOns": [
+        {
+          "id": "ao_ice",
+          "name": "แยกน้ำแข็งใส่ถุงซิป",
+          "extraPrice": 3,
+          "extraCost": 0.55,
+          "enabled": true
+        },
+        {
+          "id": "ao_lime",
+          "name": "เพิ่มน้ำมะนาวสด (+15 มล.)",
+          "extraPrice": 10,
+          "extraCost": 3.43,
+          "enabled": true
+        }
+      ],
+      "recipe": [
+        {
+          "ingredientId": "thai_tea",
+          "amount": 1.5,
+          "unit": "tbsp"
+        },
+        {
+          "ingredientId": "brown_sugar",
+          "amount": 1.5,
+          "unit": "tbsp"
+        },
+        {
+          "ingredientId": "white_sugar",
+          "amount": 2,
+          "unit": "tbsp"
+        },
+        {
+          "ingredientId": "lime",
+          "amount": 25,
+          "unit": "ml"
+        }
+      ]
+    },
+    {
+      "id": "iced_coffee",
+      "name": "กาแฟเย็น",
+      "category": "coffee",
+      "sellingPrice": 45,
+      "cupSize": "16oz",
+      "active": true,
+      "salesMixPct": 10,
+      "waterNote": "น้ำร้อน 120 มล.",
+      "brewSteps": "ชงกาแฟ 2 ชต. ในน้ำร้อน 120 มล. เติมข้นหวาน 30 มล. + ข้นจืด 30 มล. คนเข้ากัน เทใส่น้ำแข็งแก้ว 16 oz",
+      "extraCostPerCup": 0,
+      "addOns": [
+        {
+          "id": "ao_ice",
+          "name": "แยกน้ำแข็งใส่ถุงซิป",
+          "extraPrice": 3,
+          "extraCost": 0.55,
+          "enabled": true
+        },
+        {
+          "id": "ao_coffee_shot",
+          "name": "เพิ่มช็อตกาแฟเข้ม (+1 ชต.)",
+          "extraPrice": 10,
+          "extraCost": 2.7,
+          "enabled": true
+        }
+      ],
+      "recipe": [
+        {
+          "ingredientId": "coffee_powder",
+          "amount": 2,
+          "unit": "tbsp"
+        },
+        {
+          "ingredientId": "sweetened_cond",
+          "amount": 30,
+          "unit": "ml"
+        },
+        {
+          "ingredientId": "evap_milk",
+          "amount": 30,
+          "unit": "ml"
+        }
+      ],
+      "note": "ใช้แก้ว 16 oz · แก้สูตรและราคากาแฟตามที่คุณใช้จริงได้เลย"
+    },
+    {
+      "id": "green_tea_iced",
+      "name": "ชาเขียว",
+      "category": "tea",
+      "sellingPrice": 45,
+      "cupSize": "20oz",
+      "active": true,
+      "salesMixPct": 13,
+      "waterNote": "น้ำชา 175 มล.",
+      "brewSteps": "ชงผงชาเขียว 2 ชต. กรองน้ำชา 175 มล. ผสมน้ำตาลแดง+ครีมเทียม+ข้นหวาน+ข้นจืด เทใส่น้ำแข็ง 20 oz",
+      "extraCostPerCup": 0,
+      "addOns": [
+        {
+          "id": "ao_ice",
+          "name": "แยกน้ำแข็งใส่ถุงซิป",
+          "extraPrice": 3,
+          "extraCost": 0.55,
+          "enabled": true
+        },
+        {
+          "id": "ao_shot",
+          "name": "เพิ่มช็อตชาเขียวเข้ม (+1 ชต.)",
+          "extraPrice": 10,
+          "extraCost": 2.93,
+          "enabled": true
+        }
+      ],
+      "recipe": [
+        {
+          "ingredientId": "green_tea",
+          "amount": 2,
+          "unit": "tbsp"
+        },
+        {
+          "ingredientId": "brown_sugar",
+          "amount": 1,
+          "unit": "tbsp"
+        },
+        {
+          "ingredientId": "dreamy",
+          "amount": 1,
+          "unit": "tbsp"
+        },
+        {
+          "ingredientId": "sweetened_cond",
+          "amount": 35,
+          "unit": "ml"
+        },
+        {
+          "ingredientId": "evap_milk",
+          "amount": 35,
+          "unit": "ml"
+        }
+      ],
+      "note": "ใช้ราคาประมาณการผงชาเขียว"
+    },
+    {
+      "id": "red_soda",
+      "name": "แดงโซดา",
+      "category": "soda",
+      "sellingPrice": 39,
+      "cupSize": "20oz",
+      "active": true,
+      "salesMixPct": 5,
+      "brewSteps": "เทเฮลซ์บลูบอย 45 มล. ลงก้นแก้ว เติมน้ำแข็งเต็มแก้ว 20 oz แล้วรินโซดา 165 มล. ปิดฝาทันทีเพื่อคงความซ่า",
+      "extraCostPerCup": 0,
+      "addOns": [
+        {
+          "id": "ao_ice",
+          "name": "แยกน้ำแข็งใส่ถุงซิป",
+          "extraPrice": 3,
+          "extraCost": 0.55,
+          "enabled": true
+        }
+      ],
+      "recipe": [
+        {
+          "ingredientId": "hales_red",
+          "amount": 45,
+          "unit": "ml"
+        },
+        {
+          "ingredientId": "soda",
+          "amount": 165,
+          "unit": "ml"
+        }
+      ],
+      "note": "ใช้ราคาประมาณการโซดา"
+    },
+    {
+      "id": "red_lime_soda",
+      "name": "แดงมะนาวโซดา (อัปเดต)",
+      "category": "soda",
+      "sellingPrice": 45,
+      "cupSize": "20oz",
+      "active": true,
+      "salesMixPct": 5,
+      "brewSteps": "ผสมเฮลซ์บลูบอย 45 มล. + น้ำมะนาวสด 30 มล. เติมน้ำแข็งเต็มแก้ว 20 oz แล้วรินโซดา 135 มล.",
+      "extraCostPerCup": 0,
+      "addOns": [
+        {
+          "id": "ao_ice",
+          "name": "แยกน้ำแข็งใส่ถุงซิป",
+          "extraPrice": 3,
+          "extraCost": 0.55,
+          "enabled": true
+        },
+        {
+          "id": "ao_lime",
+          "name": "เพิ่มน้ำมะนาวสด (+15 มล.)",
+          "extraPrice": 10,
+          "extraCost": 3.43,
+          "enabled": true
+        }
+      ],
+      "recipe": [
+        {
+          "ingredientId": "hales_red",
+          "amount": 45,
+          "unit": "ml"
+        },
+        {
+          "ingredientId": "lime",
+          "amount": 30,
+          "unit": "ml"
+        },
+        {
+          "ingredientId": "soda",
+          "amount": 135,
+          "unit": "ml"
+        }
+      ],
+      "note": "ปรับราคาขายเป็น 45 บ. เพื่อรับต้นทุนมะนาวสด"
+    },
+    {
+      "id": "blue_lemon_soda",
+      "name": "บลูเลม่อนโซดา",
+      "category": "soda",
+      "sellingPrice": 39,
+      "cupSize": "20oz",
+      "active": true,
+      "salesMixPct": 3,
+      "brewSteps": "เทไซรัปบลูเลม่อน 45 มล. ใส่น้ำแข็งเต็มแก้ว 20 oz รินโซดา 165 มล. แยกชั้นสีสวย",
+      "extraCostPerCup": 0,
+      "addOns": [
+        {
+          "id": "ao_ice",
+          "name": "แยกน้ำแข็งใส่ถุงซิป",
+          "extraPrice": 3,
+          "extraCost": 0.55,
+          "enabled": true
+        }
+      ],
+      "recipe": [
+        {
+          "ingredientId": "syrup_fruit",
+          "amount": 45,
+          "unit": "ml"
+        },
+        {
+          "ingredientId": "soda",
+          "amount": 165,
+          "unit": "ml"
+        }
+      ]
+    },
+    {
+      "id": "lychee_soda",
+      "name": "ลิ้นจี่โซดา",
+      "category": "soda",
+      "sellingPrice": 39,
+      "cupSize": "20oz",
+      "active": true,
+      "salesMixPct": 3,
+      "brewSteps": "เทไซรัปลิ้นจี่ 45 มล. ใส่น้ำแข็งเต็มแก้ว 20 oz รินโซดา 165 มล.",
+      "extraCostPerCup": 0,
+      "addOns": [
+        {
+          "id": "ao_ice",
+          "name": "แยกน้ำแข็งใส่ถุงซิป",
+          "extraPrice": 3,
+          "extraCost": 0.55,
+          "enabled": true
+        }
+      ],
+      "recipe": [
+        {
+          "ingredientId": "syrup_fruit",
+          "amount": 45,
+          "unit": "ml"
+        },
+        {
+          "ingredientId": "soda",
+          "amount": 165,
+          "unit": "ml"
+        }
+      ]
+    },
+    {
+      "id": "strawberry_soda",
+      "name": "สตรอว์เบอร์รีโซดา",
+      "category": "soda",
+      "sellingPrice": 39,
+      "cupSize": "20oz",
+      "active": true,
+      "salesMixPct": 3,
+      "brewSteps": "เทไซรัปสตรอว์เบอร์รีสควอช 45 มล. ใส่น้ำแข็งเต็มแก้ว 20 oz รินโซดา 165 มล.",
+      "extraCostPerCup": 0,
+      "addOns": [
+        {
+          "id": "ao_ice",
+          "name": "แยกน้ำแข็งใส่ถุงซิป",
+          "extraPrice": 3,
+          "extraCost": 0.55,
+          "enabled": true
+        }
+      ],
+      "recipe": [
+        {
+          "ingredientId": "syrup_fruit",
+          "amount": 45,
+          "unit": "ml"
+        },
+        {
+          "ingredientId": "soda",
+          "amount": 165,
+          "unit": "ml"
+        }
+      ]
+    }
+  ],
+  "hiddenCosts": {
+    "includeHiddenCosts": true,
+    "wastePercent": 7,
+    "utilitiesMode": "monthly",
+    "monthlyWater": 400,
+    "monthlyElectric": 1200,
+    "monthlyOtherFixed": 0,
+    "utilitiesPerCupDirect": 1.5,
+    "includeLabor": false,
+    "laborMode": "daily",
+    "dailyLabor": 300,
+    "laborPerCupDirect": 5,
+    "expectedCupsPerDay": 30,
+    "openDaysPerMonth": 26
+  },
+  "equipment": [
+    {
+      "id": "eq_sealer",
+      "name": "เครื่องซีลฝาแก้ว (แบบคันโยก)",
+      "cost": 1800,
+      "category": "เครื่องมือหลัก",
+      "active": true,
+      "note": "ปิดรายการนี้ได้หากใช้ฝาโดม/ฝาเรียบ"
+    },
+    {
+      "id": "eq_kettle",
+      "name": "กาต้มน้ำร้อนไฟฟ้า / หม้อต้มชา",
+      "cost": 650,
+      "category": "เครื่องมือหลัก",
+      "active": true
+    },
+    {
+      "id": "eq_tools",
+      "name": "ถุงกรองชา + เหยือกชง + แก้วตวง + ช้อนตวง",
+      "cost": 500,
+      "category": "อุปกรณ์ชง",
+      "active": true
+    },
+    {
+      "id": "eq_icebox",
+      "name": "ถังแช่น้ำแข็ง (คูลเลอร์เก็บความเย็น)",
+      "cost": 900,
+      "category": "การจัดเก็บ",
+      "active": true
+    },
+    {
+      "id": "eq_prep",
+      "name": "ที่คั้นมะนาว + ขวดปั๊มไซรัป + อุปกรณ์เตรียม",
+      "cost": 450,
+      "category": "อุปกรณ์ชง",
+      "active": true
+    },
+    {
+      "id": "eq_stock",
+      "name": "เงินหมุนสต็อกวัตถุดิบ & แก้วล็อตแรก",
+      "cost": 2000,
+      "category": "สต็อกตั้งต้น",
+      "active": true
+    },
+    {
+      "id": "eq_printer",
+      "name": "เครื่องพิมพ์ใบเสร็จ / สติกเกอร์ออเดอร์ Grab",
+      "cost": 1200,
+      "category": "อุปกรณ์เสริม",
+      "active": false,
+      "note": "ตัวเลือกเสริม เปิดใช้เมื่อออเดอร์เริ่มเยอะ"
+    }
+  ],
+  "promoSim": {
+    "menuId": "thai_tea_iced",
+    "listPrice": 55,
+    "discountMode": "percent",
+    "discountValue": 15,
+    "merchantSharePct": 100,
+    "gpBasis": "list_price",
+    "adCostPerCup": 4.5,
+    "targetProfit": 12
+  },
+  "combos": [
+    {
+      "id": "combo_popular",
+      "name": "เซตคู่ขายดี (ชาไทย + โกโก้เย็น)",
+      "menuIds": [
+        "thai_tea_iced",
+        "cocoa"
+      ],
+      "listPrice": 95,
+      "merchantDiscountBaht": 0,
+      "adCostPerOrder": 9.5
+    },
+    {
+      "id": "combo_refresh",
+      "name": "เซตสดชื่น 2 แก้ว (แดงโซดา + บลูเลม่อนโซดา)",
+      "menuIds": [
+        "red_soda",
+        "blue_lemon_soda"
+      ],
+      "listPrice": 75,
+      "merchantDiscountBaht": 0,
+      "adCostPerOrder": 7.5
+    },
+    {
+      "id": "combo_milk",
+      "name": "เซตสายนม (นมสดเย็น + นมชมพู)",
+      "menuIds": [
+        "fresh_milk_iced",
+        "pink_milk"
+      ],
+      "listPrice": 85,
+      "merchantDiscountBaht": 0,
+      "adCostPerOrder": 8.5
+    }
+  ],
+  "grabAdsSim": {
+    "dailyBudgetCap": 300,
+    "freeTrialCredit": 400,
+    "cpoMode": "manual_pct",
+    "manualCpoPct": 10,
+    "manualCpoBaht": 8,
+    "autoCpoBaht": 32,
+    "adOrdersPerDay": 8,
+    "organicOrdersPerDay": 12,
+    "avgCupsPerOrder": 1.5,
+    "avgMerchantDiscountPerCup": 0,
+    "deliverySubsidyPerOrder": 0
+  },
+  "launchChecklist": {
+    "photos_ready": false,
+    "category_checked": false,
+    "pricing_combos_live": false,
+    "receipts_verified": false,
+    "claim_free_credit": false,
+    "manual_cpo_set": false,
+    "spill_test_done": false
+  },
+  "dailyLogs": []
+}
