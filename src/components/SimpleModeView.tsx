@@ -74,11 +74,6 @@ type SimpleAdBidMode = 'safe10' | 'auto32';
 type CatalogSubView = 'pricing' | 'barista';
 
 const TIKTOK_AEZS_URL = 'https://www.tiktok.com/@aezs.tk/video/7535792974836321544';
-const BUDGET_ORDER_ESTIMATES: Record<200 | 300 | 500, { estOrdersPerDay: number; weeklyRange: string }> = {
-  200: { estOrdersPerDay: 6, weeklyRange: '39–47 บิล/สัปดาห์' },
-  300: { estOrdersPerDay: 9, weeklyRange: '58–71 บิล/สัปดาห์' },
-  500: { estOrdersPerDay: 15, weeklyRange: '97–119 บิล/สัปดาห์' },
-};
 
 export function SimpleModeView({
   metricsList,
@@ -109,10 +104,11 @@ export function SimpleModeView({
   const [selectedCategory, setSelectedCategory] = useState<MenuCategory | 'all'>('all');
   const [openRecipeId, setOpenRecipeId] = useState<string | null>(null);
 
-  // Simple Tab 3 ("ยิงแอด Grab") state — 3-button instant calculator calibrated to @aezs.tk
-  const [adBudgetCap, setAdBudgetCap] = useState<200 | 300 | 500>(300);
+  // Simple Tab 3 ("ยิงแอด Grab") state — flexible budget & per-order payment calibrated to @aezs.tk
+  const [adBudgetCap, setAdBudgetCap] = useState<number>(300);
   const [adCupsPerOrder, setAdCupsPerOrder] = useState<1 | 2>(1);
   const [adBidMode, setAdBidMode] = useState<SimpleAdBidMode>('safe10');
+  const [customCpoBaht, setCustomCpoBaht] = useState<number | null>(null);
   const [showExtraDiscount, setShowExtraDiscount] = useState<boolean>(false);
   const [extraDiscountPct, setExtraDiscountPct] = useState<0 | 10 | 15 | 20>(0);
   const [showStepGuide, setShowStepGuide] = useState<boolean>(true);
@@ -163,13 +159,26 @@ export function SimpleModeView({
     const avgCost = weighted.avgActiveCost;
     const avgBill = avgPrice * adCupsPerOrder * (1 - discFrac);
 
-    // Exact Baht cap to type under GrabMerchant Step 4 -> "กำหนดเอง" (<= 10% of avg bill)
-    const manualCapBaht = Math.max(4, Math.round(avgBill * 0.1));
-    const cpoPerOrder = adBidMode === 'safe10' ? manualCapBaht : 32;
+    // Recommended <= 10% Baht cap + user's chosen manual payment per order
+    const recommendedCapBaht = Math.max(4, Math.round(avgBill * 0.1));
+    const activeManualBaht = customCpoBaht ?? recommendedCapBaht;
+    const cpoPerOrder = adBidMode === 'safe10' ? activeManualBaht : 32;
+    const cpoPctOfBill = avgBill > 0 ? (cpoPerOrder / avgBill) * 100 : 0;
     const adPerCup = cpoPerOrder / adCupsPerOrder;
 
-    const { estOrdersPerDay, weeklyRange } = BUDGET_ORDER_ESTIMATES[adBudgetCap];
-    const estDailyAdSpend = Math.min(adBudgetCap, estOrdersPerDay * cpoPerOrder);
+    // Continuous order scaling calibrated to @aezs.tk GrabMerchant screen (300->58-71/wk, 500->97-119/wk)
+    const safeBudget = Math.max(0, adBudgetCap);
+    const weeklyMin = safeBudget > 0 ? Math.max(1, Math.round(safeBudget * 0.194)) : 0;
+    const weeklyMax = safeBudget > 0 ? Math.max(weeklyMin + 1, Math.round(safeBudget * 0.237)) : 0;
+    const weeklyRange =
+      safeBudget > 0 ? `${weeklyMin}–${weeklyMax} บิล/สัปดาห์` : '0 บิล/สัปดาห์';
+    const estOrdersPerDay =
+      safeBudget > 0 ? Math.max(1, Math.round((weeklyMin + weeklyMax) / 2 / 7)) : 0;
+
+    const estDailyAdSpend =
+      safeBudget === 0 || cpoPerOrder === 0
+        ? 0
+        : Math.min(safeBudget, estOrdersPerDay * cpoPerOrder);
 
     const freeCreditBaht = 400;
     const freeOrdersCount = cpoPerOrder > 0 ? Math.floor(freeCreditBaht / cpoPerOrder) : 0;
@@ -178,7 +187,8 @@ export function SimpleModeView({
 
     const avgProfitPerCupWithAd =
       avgPrice * netReceiveRate - avgPrice * discFrac - avgCost - adPerCup;
-    const estDailyProfit = avgProfitPerCupWithAd * adCupsPerOrder * estOrdersPerDay;
+    const estDailyProfit =
+      safeBudget > 0 ? avgProfitPerCupWithAd * adCupsPerOrder * estOrdersPerDay : 0;
 
     const denom = netReceiveRate - discFrac;
     const menuRows = adMenus.map((m) => {
@@ -204,9 +214,12 @@ export function SimpleModeView({
     return {
       avgPrice,
       avgBill,
-      manualCapBaht,
+      recommendedCapBaht,
+      activeManualBaht,
       cpoPerOrder,
+      cpoPctOfBill,
       adPerCup,
+      safeBudget,
       estOrdersPerDay,
       weeklyRange,
       estDailyAdSpend,
@@ -228,6 +241,7 @@ export function SimpleModeView({
     adBudgetCap,
     adCupsPerOrder,
     adBidMode,
+    customCpoBaht,
     extraDiscountPct,
   ]);
 
@@ -1213,17 +1227,18 @@ export function SimpleModeView({
                 </p>
               </div>
 
-              {/* Row 1: Daily Budget Cap */}
+              {/* Row 1: Daily Budget Cap (Presets + Custom Baht Input) */}
               <div>
                 <div className="text-xs font-bold text-slate-700 sm:text-sm">
-                  1. งบสูงสุดต่อวัน (เป็นเพดาน — ถ้าไม่มีออเดอร์จากแอด จ่าย 0 บาท)
+                  1. อยากตั้งงบสูงสุดวันละกี่บาท? (เป็นเพดาน — ถ้าไม่มีออเดอร์จากแอด จ่าย 0 บาท)
                 </div>
-                <div className="mt-2 grid grid-cols-3 gap-2 text-xs font-bold sm:text-sm">
+                <div className="mt-2 grid grid-cols-2 gap-2 text-xs font-bold sm:grid-cols-4 sm:text-sm">
                   {(
                     [
-                      { val: 200 as const, label: '200 บ./วัน', sub: 'ขั้นต่ำ' },
-                      { val: 300 as const, label: '300 บ./วัน', sub: 'คลิปแนะนำ ⭐' },
-                      { val: 500 as const, label: '500 บ./วัน', sub: 'เร่งยอด' },
+                      { val: 200, label: '200 บ./วัน', sub: 'ขั้นต่ำ' },
+                      { val: 300, label: '300 บ./วัน', sub: 'คลิปแนะนำ ⭐' },
+                      { val: 400, label: '400 บ./วัน', sub: 'กลางๆ' },
+                      { val: 500, label: '500 บ./วัน', sub: 'เร่งยอด' },
                     ] as const
                   ).map((opt) => (
                     <button
@@ -1247,6 +1262,49 @@ export function SimpleModeView({
                     </button>
                   ))}
                 </div>
+
+                {/* Custom Daily Budget Stepper + Direct Input */}
+                <div className="mt-2.5 flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 p-2 tabular-nums">
+                  <span className="hidden shrink-0 pl-1 text-xs font-bold text-slate-600 sm:inline">
+                    หรือกำหนดเอง:
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setAdBudgetCap((v) => Math.max(0, v - 50))}
+                    className="h-10 w-12 shrink-0 rounded-lg border border-slate-300 bg-white text-sm font-extrabold text-slate-700 hover:bg-slate-100"
+                    aria-label="ลดงบต่อวัน 50 บาท"
+                  >
+                    -50
+                  </button>
+                  <div className="flex min-w-0 flex-1 items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5">
+                    <input
+                      type="number"
+                      min={0}
+                      step={50}
+                      value={adBudgetCap}
+                      onChange={(e) =>
+                        setAdBudgetCap(Math.max(0, Number(e.target.value) || 0))
+                      }
+                      aria-label="งบโฆษณาสูงสุดต่อวัน (บาท)"
+                      className="h-10 w-full min-w-0 flex-1 bg-transparent text-center text-base font-extrabold text-slate-900 focus:outline-none"
+                    />
+                    <span className="shrink-0 text-xs font-bold text-slate-500">บ./วัน</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setAdBudgetCap((v) => v + 50)}
+                    className="h-10 w-12 shrink-0 rounded-lg border border-slate-300 bg-white text-sm font-extrabold text-slate-700 hover:bg-slate-100"
+                    aria-label="เพิ่มงบต่อวัน 50 บาท"
+                  >
+                    +50
+                  </button>
+                </div>
+
+                {adBudgetCap > 0 && adBudgetCap < 200 && (
+                  <p className="mt-1.5 text-xs font-semibold text-amber-700">
+                    หมายเหตุ: ในแอป GrabMerchant งบขั้นต่ำต่อวันอยู่ที่ประมาณ 200 บ.
+                  </p>
+                )}
               </div>
 
               {/* Row 2: Average Cups Per Order */}
@@ -1295,10 +1353,10 @@ export function SimpleModeView({
                 </div>
               </div>
 
-              {/* Row 3: Grab Step 4 Bid Mode */}
+              {/* Row 3: Grab Step 4 Bid Mode + Custom Baht-Per-Order Picker */}
               <div>
                 <div className="text-xs font-bold text-slate-700 sm:text-sm">
-                  3. ค่าแอดต่อออเดอร์ (ขั้นที่ 4 ในแอป GrabMerchant — จุดสำคัญที่สุด!)
+                  3. อยากยอมจ่ายค่าแอดต่อออเดอร์กี่บาท? (ขั้นที่ 4 ในแอป GrabMerchant)
                 </div>
                 <div className="mt-2 grid grid-cols-1 gap-2 text-xs font-bold sm:grid-cols-2 sm:text-sm">
                   <button
@@ -1311,11 +1369,11 @@ export function SimpleModeView({
                     }`}
                   >
                     <div className="text-sm font-extrabold text-emerald-800">
-                      ✅ กำหนดเอง ไม่เกิน 10% (แนะนำ!)
+                      ✅ กำหนดเอง (เลือกจ่ายเองกี่บาท/บิล)
                     </div>
                     <div className="mt-0.5 text-[11px] font-medium text-emerald-700">
-                      ล็อกเพดาน {adPlan.manualCapBaht} บ./บิล (เฉลี่ย{' '}
-                      {(adPlan.manualCapBaht / adCupsPerOrder).toFixed(2)} บ./แก้ว)
+                      ตอนนี้เลือกจ่าย {adPlan.activeManualBaht} บ./บิล (แนะนำไม่เกิน{' '}
+                      {adPlan.recommendedCapBaht} บ.)
                     </div>
                   </button>
 
@@ -1336,13 +1394,124 @@ export function SimpleModeView({
                     </div>
                   </button>
                 </div>
+
+                {/* Custom Baht-Per-Order Selector (active whenever กำหนดเอง is chosen) */}
+                {adBidMode === 'safe10' && (
+                  <div className="mt-3 space-y-2.5 rounded-xl border border-emerald-200 bg-emerald-50/40 p-3.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <span className="font-extrabold text-slate-800">
+                        เลือกจ่ายค่าแอดต่อออเดอร์เอง (บาท/บิล)
+                      </span>
+                      <span
+                        className={`rounded-full px-2.5 py-0.5 font-bold tabular-nums ${
+                          adPlan.cpoPctOfBill <= 10.5
+                            ? 'bg-emerald-100 text-emerald-800'
+                            : adPlan.cpoPctOfBill <= 18
+                              ? 'bg-amber-100 text-amber-900'
+                              : 'bg-rose-100 text-rose-800'
+                        }`}
+                      >
+                        = {adPlan.cpoPctOfBill.toFixed(1)}% ของยอดบิล (ตก{' '}
+                        {adPlan.adPerCup.toFixed(2)} บ./แก้ว)
+                      </span>
+                    </div>
+
+                    {/* Touch-friendly -1 / Input / +1 */}
+                    <div className="flex items-center gap-2 tabular-nums">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setCustomCpoBaht(Math.max(0, adPlan.activeManualBaht - 1))
+                        }
+                        className="h-11 w-12 shrink-0 rounded-xl border border-slate-300 bg-white text-base font-extrabold text-slate-700 hover:bg-slate-100"
+                        aria-label="ลดค่าแอดต่อบิล 1 บาท"
+                      >
+                        -1
+                      </button>
+                      <div className="flex min-w-0 flex-1 items-center gap-1.5 rounded-xl border-2 border-emerald-300 bg-white px-3">
+                        <input
+                          type="number"
+                          min={0}
+                          max={100}
+                          step={1}
+                          value={adPlan.activeManualBaht}
+                          onChange={(e) =>
+                            setCustomCpoBaht(Math.max(0, Number(e.target.value) || 0))
+                          }
+                          aria-label="ยอมจ่ายค่าแอดต่อออเดอร์ (บาท)"
+                          className="h-11 w-full min-w-0 flex-1 bg-transparent text-center text-xl font-extrabold text-slate-900 focus:outline-none"
+                        />
+                        <span className="shrink-0 text-xs font-bold text-slate-500">
+                          บ./บิล
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setCustomCpoBaht(Math.min(100, adPlan.activeManualBaht + 1))
+                        }
+                        className="h-11 w-12 shrink-0 rounded-xl border border-slate-300 bg-white text-base font-extrabold text-slate-700 hover:bg-slate-100"
+                        aria-label="เพิ่มค่าแอดต่อบิล 1 บาท"
+                      >
+                        +1
+                      </button>
+                    </div>
+
+                    {/* Quick-Pick Baht Chips */}
+                    <div className="flex flex-wrap items-center gap-1.5 text-xs font-bold tabular-nums">
+                      <button
+                        type="button"
+                        onClick={() => setCustomCpoBaht(0)}
+                        className={`rounded-lg px-2.5 py-1.5 transition ${
+                          adPlan.activeManualBaht === 0
+                            ? 'bg-slate-900 text-white shadow-2xs'
+                            : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-100'
+                        }`}
+                      >
+                        0 บ. (ไม่ยิงแอด)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setCustomCpoBaht(null)}
+                        className={`rounded-lg px-2.5 py-1.5 transition ${
+                          adPlan.activeManualBaht === adPlan.recommendedCapBaht
+                            ? 'bg-emerald-600 text-white shadow-2xs'
+                            : 'border border-emerald-300 bg-emerald-50 text-emerald-900 hover:bg-emerald-100'
+                        }`}
+                      >
+                        {adPlan.recommendedCapBaht} บ. (แนะนำ 10%)
+                      </button>
+                      {[5, 8, 10, 15, 20]
+                        .filter((v) => v !== adPlan.recommendedCapBaht)
+                        .map((val) => (
+                          <button
+                            key={`cpo-chip-${val}`}
+                            type="button"
+                            onClick={() => setCustomCpoBaht(val)}
+                            className={`rounded-lg px-2.5 py-1.5 transition ${
+                              adPlan.activeManualBaht === val
+                                ? 'bg-slate-900 text-white shadow-2xs'
+                                : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-100'
+                            }`}
+                          >
+                            {val} บ.
+                          </button>
+                        ))}
+                    </div>
+                  </div>
+                )}
               </div>
 
               {/* GIANT CRYSTAL-CLEAR ANSWER STRIP */}
               {(() => {
+                const isZeroAd = adPlan.cpoPerOrder === 0;
                 const isPartialLoss =
                   !adPlan.isOverallLoss && adPlan.safeCount < adPlan.menuRows.length;
                 const losingCount = adPlan.menuRows.length - adPlan.safeCount;
+                const isCustomOverpriced =
+                  adBidMode === 'safe10' &&
+                  adPlan.cpoPerOrder > adPlan.recommendedCapBaht;
+
                 return (
                   <div
                     className={`rounded-2xl border-2 p-4 sm:p-5 ${
@@ -1375,16 +1544,24 @@ export function SimpleModeView({
                             {adPlan.isOverallLoss
                               ? adBidMode === 'auto32'
                                 ? 'ขาดทุน! ห้ามปล่อยอัตโนมัติกับร้านน้ำ'
-                                : `ขาดทุน! เพราะลดราคา ${extraDiscountPct}% ซ้อนกับค่ายิงแอด`
-                              : isPartialLoss
-                                ? `มี ${losingCount} เมนูที่ขาดทุน (รอด ${adPlan.safeCount}/${adPlan.menuRows.length} เมนู)`
-                                : `ยิงแอดได้ ไม่ขาดทุน! รอดครบทั้ง ${adPlan.menuRows.length}/${adPlan.menuRows.length} เมนู`}
+                                : extraDiscountPct > 0 && !isCustomOverpriced
+                                  ? `ขาดทุน! เพราะลดราคา ${extraDiscountPct}% ซ้อนกับค่ายิงแอด`
+                                  : `ขาดทุน! ยอมจ่ายค่าแอด ${adPlan.cpoPerOrder} บ./บิล สูงเกินกำไรร้าน`
+                              : isZeroAd
+                                ? isPartialLoss
+                                  ? `ไม่ยิงแอด (จ่าย 0 บ.) — มี ${losingCount} เมนูที่ขาดทุน`
+                                  : `ไม่เสียค่าแอด (จ่าย 0 บ./บิล) — กำไรปกติครบ ${adPlan.safeCount}/${adPlan.menuRows.length} เมนู`
+                                : isPartialLoss
+                                  ? `มี ${losingCount} เมนูที่ขาดทุน (รอด ${adPlan.safeCount}/${adPlan.menuRows.length} เมนู)`
+                                  : `ยิงแอดได้ ไม่ขาดทุน! รอดครบทั้ง ${adPlan.menuRows.length}/${adPlan.menuRows.length} เมนู`}
                           </div>
                           <div className="text-xs text-slate-700">
                             {adPlan.isOverallLoss
                               ? adBidMode === 'auto32'
                                 ? `โดนค่าแอด ${adPlan.cpoPerOrder} บ./บิล สูงกว่ากำไรน้ำแก้วละ ~10–12 บ. — ต้องกด "กำหนดเอง" เท่านั้น!`
-                                : `หัก GP 32.1% + ลด ${extraDiscountPct}% + ค่าแอด ${adPlan.adPerCup.toFixed(2)} บ./แก้ว แล้วติดลบเฉลี่ย ${adPlan.avgProfitPerCupWithAd.toFixed(2)} บ./แก้ว — แนะนำปิดส่วนลด (0%) หรือปรับราคาป้ายก่อน`
+                                : extraDiscountPct > 0 && !isCustomOverpriced
+                                  ? `หัก GP 32.1% + ลด ${extraDiscountPct}% + ค่าแอด ${adPlan.adPerCup.toFixed(2)} บ./แก้ว แล้วติดลบเฉลี่ย ${adPlan.avgProfitPerCupWithAd.toFixed(2)} บ./แก้ว — แนะนำปิดส่วนลด (0%) หรือปรับราคาป้ายก่อน`
+                                  : `หัก GP 32.1%${extraDiscountPct > 0 ? ` + ลด ${extraDiscountPct}%` : ''} + ต้นทุนแก้ว + ค่าแอด ${adPlan.adPerCup.toFixed(2)} บ./แก้ว แล้วติดลบเฉลี่ย ${adPlan.avgProfitPerCupWithAd.toFixed(2)} บ./แก้ว`
                               : `หัก GP 32.1%${extraDiscountPct > 0 ? ` + ลด ${extraDiscountPct}%` : ''} + ต้นทุนแก้ว + ค่าแอด ${adPlan.adPerCup.toFixed(2)} บ./แก้ว แล้ว เหลือกำไรเฉลี่ย +${adPlan.avgProfitPerCupWithAd.toFixed(2)} บ./แก้ว`}
                           </div>
                         </div>
@@ -1393,10 +1570,21 @@ export function SimpleModeView({
                       {adBidMode === 'auto32' ? (
                         <button
                           type="button"
-                          onClick={() => setAdBidMode('safe10')}
+                          onClick={() => {
+                            setAdBidMode('safe10');
+                            setCustomCpoBaht(null);
+                          }}
                           className="w-full rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-extrabold text-white shadow-xs hover:bg-emerald-700 sm:w-auto"
                         >
-                          ✅ เปลี่ยนเป็น &quot;กำหนดเอง {adPlan.manualCapBaht} บ./บิล&quot; ทันที
+                          ✅ เปลี่ยนเป็น &quot;กำหนดเอง {adPlan.recommendedCapBaht} บ./บิล&quot; ทันที
+                        </button>
+                      ) : isCustomOverpriced && (adPlan.isOverallLoss || isPartialLoss) ? (
+                        <button
+                          type="button"
+                          onClick={() => setCustomCpoBaht(null)}
+                          className="w-full rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-extrabold text-white shadow-xs hover:bg-emerald-700 sm:w-auto"
+                        >
+                          ✅ ลดค่าแอดกลับเป็น {adPlan.recommendedCapBaht} บ./บิล (แนะนำ ≤10%)
                         </button>
                       ) : (
                         extraDiscountPct > 0 &&
@@ -1421,16 +1609,24 @@ export function SimpleModeView({
                           📱 เลขที่ต้องกรอกในแอป Grab
                         </div>
                         <div className="mt-1 text-base font-extrabold text-slate-900">
-                          งบ {adBudgetCap} บ./วัน
+                          งบ {adPlan.safeBudget.toLocaleString()} บ./วัน
                         </div>
                         <div
                           className={`mt-0.5 text-xs font-bold ${
-                            adBidMode === 'safe10' ? 'text-emerald-700' : 'text-rose-600'
+                            adBidMode === 'auto32'
+                              ? 'text-rose-600'
+                              : isZeroAd
+                                ? 'text-slate-600'
+                                : adPlan.cpoPctOfBill <= 10.5
+                                  ? 'text-emerald-700'
+                                  : 'text-amber-700'
                           }`}
                         >
-                          {adBidMode === 'safe10'
-                            ? `กด "กำหนดเอง" ใส่ ${adPlan.manualCapBaht} บ./บิล`
-                            : 'ปล่อยอัตโนมัติ (~32 บ./บิล — เสี่ยงขาดทุน!)'}
+                          {adBidMode === 'auto32'
+                            ? 'ปล่อยอัตโนมัติ (~32 บ./บิล — เสี่ยงขาดทุน!)'
+                            : isZeroAd
+                              ? 'ไม่ยิงแอด (จ่าย 0 บ.)'
+                              : `กด "กำหนดเอง" ใส่ ${adPlan.cpoPerOrder} บ./บิล`}
                         </div>
                       </div>
 
@@ -1447,9 +1643,13 @@ export function SimpleModeView({
                           {Math.round(adPlan.estDailyProfit).toLocaleString()} บ./วัน
                         </div>
                         <div className="mt-0.5 text-xs text-slate-600">
-                          ~{adPlan.estOrdersPerDay} บิล/วัน · จ่ายแอดจริงแค่{' '}
-                          <strong className="text-slate-900">~{adPlan.estDailyAdSpend} บ.</strong>
-                          {adPlan.estDailyAdSpend < adBudgetCap ? ' (ไม่ถึงเพดาน!)' : ''}
+                          ~{adPlan.estOrdersPerDay} บิล/วัน · จ่ายแอดจริง{' '}
+                          <strong className="text-slate-900">
+                            ~{adPlan.estDailyAdSpend.toLocaleString()} บ.
+                          </strong>
+                          {adPlan.safeBudget > 0 && adPlan.estDailyAdSpend < adPlan.safeBudget
+                            ? ' (ไม่ถึงเพดาน!)'
+                            : ''}
                         </div>
                       </div>
 
@@ -1458,11 +1658,21 @@ export function SimpleModeView({
                           🎁 เครดิตฟรีร้านใหม่ {adPlan.freeCreditBaht} บ.
                         </div>
                         <div className="mt-1 text-lg font-extrabold text-indigo-700">
-                          ยิงฟรี ~{adPlan.freeOrdersCount} ออเดอร์แรก
+                          {isZeroAd
+                            ? 'ยังเก็บเครดิตฟรีครบ 400 บ.'
+                            : `ยิงฟรี ~${adPlan.freeOrdersCount} ออเดอร์แรก`}
                         </div>
                         <div className="mt-0.5 text-xs text-slate-600">
-                          ใช้ได้ ~{adPlan.freeDaysCount} วัน · ไม่มีออเดอร์จ่าย{' '}
-                          <strong className="text-slate-900">0 บ.</strong>
+                          {isZeroAd ? (
+                            <>
+                              ไม่เสียค่าแอด (<strong className="text-slate-900">0 บ./วัน</strong>)
+                            </>
+                          ) : (
+                            <>
+                              ใช้ได้ ~{adPlan.freeDaysCount} วัน · ไม่มีออเดอร์จ่าย{' '}
+                              <strong className="text-slate-900">0 บ.</strong>
+                            </>
+                          )}
                         </div>
                       </div>
                     </div>
@@ -1676,10 +1886,11 @@ export function SimpleModeView({
                       </span>
                       <div className="text-amber-950">
                         <strong>หน้างบประมาณ (จุดสำคัญสุดของร้านน้ำ!):</strong> เลื่อนงบเป็น{' '}
-                        <strong>{adBudgetCap} บ./วัน</strong> · แล้วเลื่อนลงล่างตรง{' '}
+                        <strong>{adPlan.safeBudget.toLocaleString()} บ./วัน</strong> · แล้วเลื่อนลงล่างตรง{' '}
                         <em>ค่าใช้จ่ายต่อคำสั่งซื้อ</em> <strong>อย่าปล่อยอัตโนมัติ!</strong> ให้กด{' '}
                         <strong>&quot;กำหนดเอง&quot;</strong> แล้วใส่{' '}
-                        <strong>ไม่เกิน {adPlan.manualCapBaht} บ./บิล</strong> (≤10%)
+                        <strong>{adPlan.activeManualBaht} บ./บิล</strong> (สูตรแนะนำไม่เกิน{' '}
+                        {adPlan.recommendedCapBaht} บ./บิล)
                       </div>
                     </li>
                     <li className="flex gap-3 rounded-xl bg-slate-50 p-3">
@@ -1696,7 +1907,7 @@ export function SimpleModeView({
                   <p className="rounded-xl bg-slate-100 px-3.5 py-2.5 text-xs text-slate-600">
                     💡 <strong>ทำไมร้านน้ำห้ามปล่อยอัตโนมัติตามคลิปเป๊ะ?</strong> ในคลิป @aezs.tk ขายข้าว (ยอดบิล 100–250 บ. และตั้งราคาสูตร{' '}
                     <code>(ต้นทุน+ค่าแรง)×2 + 10% ÷ 0.679</code>) แต่ร้านน้ำเราแก้วละ 39–55 บ. จึงต้องกด{' '}
-                    <strong>&quot;กำหนดเอง&quot; ไม่เกิน {adPlan.manualCapBaht} บ./บิล</strong> และดัน{' '}
+                    <strong>&quot;กำหนดเอง&quot; ไม่เกิน {adPlan.recommendedCapBaht} บ./บิล</strong> และดัน{' '}
                     <strong>เซตคู่ 2 แก้ว</strong> ขึ้นด้านบนเพื่อไม่ให้ขาดทุนครับ
                   </p>
                 </div>
