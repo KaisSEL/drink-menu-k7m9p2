@@ -14,10 +14,12 @@ import {
   Megaphone,
   Pencil,
   Plus,
+  Search,
   ShoppingBag,
   SlidersHorizontal,
   Sparkles,
   Trash2,
+  X,
   XCircle,
 } from 'lucide-react';
 import {
@@ -125,6 +127,7 @@ export function SimpleModeView({
   const [catalogView, setCatalogView] = useState<CatalogSubView>('pricing');
   const [selectedMainGroup, setSelectedMainGroup] = useState<MenuMainGroup>('all');
   const [selectedCategory, setSelectedCategory] = useState<MenuCategory | 'all'>('all');
+  const [searchQuery, setSearchQuery] = useState<string>('');
   const [openRecipeId, setOpenRecipeId] = useState<string | null>(null);
 
   // Simple Tab 3 ("ยิงแอด Grab") state — flexible budget & per-order payment calibrated to @aezs.tk
@@ -195,6 +198,7 @@ export function SimpleModeView({
   }, [catalogSourceList]);
 
   const groupedCatalog = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
     let catsToShow: MenuCategory[];
     if (selectedMainGroup === 'fried') {
       catsToShow = ['fried'];
@@ -215,10 +219,12 @@ export function SimpleModeView({
       .map((cat) => ({
         category: cat,
         meta: MENU_CATEGORY_META[cat],
-        items: catalogSourceList.filter((m) => m.menu.category === cat),
+        items: catalogSourceList.filter(
+          (m) => m.menu.category === cat && (!q || m.menu.name.toLowerCase().includes(q))
+        ),
       }))
       .filter((g) => g.items.length > 0);
-  }, [catalogSourceList, selectedMainGroup, selectedCategory, categoryCounts]);
+  }, [catalogSourceList, selectedMainGroup, selectedCategory, categoryCounts, searchQuery]);
 
   // Instant All-Menu GrabAds Plan (calibrated directly to @aezs.tk clip + shop data)
   const adPlan = useMemo(() => {
@@ -470,7 +476,17 @@ export function SimpleModeView({
         </div>
       </header>
 
-      <main className="mx-auto max-w-5xl space-y-5 px-4 pt-5">
+      <main className="mx-auto max-w-5xl space-y-4 px-4 pt-4">
+        {/* Offline / Error State Banner */}
+        {cloudSyncStatus === 'offline' && (
+          <div className="flex items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs font-semibold text-rose-900">
+            <AlertTriangle className="h-4 w-4 shrink-0 text-rose-600" />
+            <span>
+              ขาดการเชื่อมต่อคลาวด์ชั่วคราว — การแก้ไขยังถูกบันทึกไว้ในเครื่องนี้ และจะซิงก์ให้อัตโนมัติเมื่ออินเทอร์เน็ตกลับมาครับ
+            </span>
+          </div>
+        )}
+
         {/* ONLY 3 BIG CALM TABS */}
         <nav className="grid grid-cols-3 gap-2 rounded-2xl border border-slate-200 bg-white p-2 shadow-xs">
           <button
@@ -572,13 +588,13 @@ export function SimpleModeView({
         {/* ================= TAB 1: เมนู & กำไร ================= */}
         {tab === 'menus' && (
           <div className="space-y-4">
-            {/* View Switcher (Pricing vs Barista Brew View) + Cup Size Color Legend */}
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3.5 shadow-xs">
+            {/* View Switcher + Instant Search + Cup Size Color Legend */}
+            <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-xs">
               <div className="inline-flex w-full rounded-xl bg-slate-100 p-1 text-xs font-bold sm:w-auto sm:text-sm">
                 <button
                   type="button"
                   onClick={() => setCatalogView('pricing')}
-                  className={`flex-1 rounded-lg px-3.5 py-2 transition sm:flex-initial ${
+                  className={`flex-1 rounded-lg px-3 py-1.5 transition sm:flex-initial ${
                     catalogView === 'pricing'
                       ? 'bg-white text-emerald-800 shadow-xs'
                       : 'text-slate-600 hover:text-slate-900'
@@ -589,23 +605,49 @@ export function SimpleModeView({
                 <button
                   type="button"
                   onClick={() => setCatalogView('barista')}
-                  className={`flex-1 rounded-lg px-3.5 py-2 transition sm:flex-initial ${
+                  className={`flex-1 rounded-lg px-3 py-1.5 transition sm:flex-initial ${
                     catalogView === 'barista'
                       ? 'bg-slate-900 text-white shadow-xs'
                       : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
-                  🧋 ดูสูตรชง / ทอด (หน้าบาร์)
+                  🧋 ดูสูตรชง / ทอด
                 </button>
               </div>
 
-              {/* Unmistakable Cup Color Legend */}
-              <div className="flex flex-wrap items-center gap-2 text-xs font-bold">
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-sky-600 px-3 py-1 text-white">
-                  🥤 สีฟ้า = แก้ว 16 oz
+              {/* Instant Menu Search */}
+              <div className="relative flex w-full items-center sm:w-60">
+                <Search className="pointer-events-none absolute left-3 h-4 w-4 text-slate-400" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="ค้นหาเมนู เช่น ชาไทย, ฟรายส์..."
+                  aria-label="ค้นหาชื่อเมนู"
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 py-1.5 pr-8 pl-9 text-xs font-semibold text-slate-900 placeholder:text-slate-400 focus:border-emerald-500 focus:bg-white focus:outline-none sm:text-sm"
+                />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchQuery('')}
+                    aria-label="ล้างคำค้นหา"
+                    className="absolute right-2 rounded-md p-0.5 text-slate-400 hover:bg-slate-200 hover:text-slate-700"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </div>
+
+              {/* Compact Cup Color Legend */}
+              <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-bold">
+                <span className="inline-flex items-center gap-1 rounded-full bg-sky-600 px-2.5 py-0.5 text-white">
+                  🥤 16 oz
                 </span>
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-500 px-3 py-1 text-white">
-                  🥤 สีส้ม = แก้ว 20 oz
+                <span className="inline-flex items-center gap-1 rounded-full bg-amber-500 px-2.5 py-0.5 text-white">
+                  🥤 20 oz
+                </span>
+                <span className="inline-flex items-center gap-1 rounded-full bg-orange-500 px-2.5 py-0.5 text-white">
+                  🍟 ของทอด
                 </span>
               </div>
             </div>
@@ -736,14 +778,37 @@ export function SimpleModeView({
 
             {/* Grouped Catalog Sections */}
             {groupedCatalog.length === 0 ? (
-              <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
-                {isReadOnly ? (
-                  'ยังไม่มีเมนูในหมวดนี้'
-                ) : (
-                  <>
-                    ยังไม่มีเมนูในหมวดนี้ — กดปุ่ม <strong>+ เพิ่มเมนู</strong> มุมขวาบนได้เลยครับ
-                  </>
-                )}
+              <div className="space-y-3 rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-600">
+                <div>
+                  {searchQuery.trim()
+                    ? `ไม่พบเมนูที่ชื่อ "${searchQuery.trim()}" ในหมวดที่เลือก`
+                    : 'ยังไม่มีเมนูในหมวดนี้'}
+                </div>
+                <div className="flex flex-wrap items-center justify-center gap-2">
+                  {(searchQuery.trim() || selectedMainGroup !== 'all' || selectedCategory !== 'all') && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSearchQuery('');
+                        setSelectedMainGroup('all');
+                        setSelectedCategory('all');
+                      }}
+                      className="rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100"
+                    >
+                      ดูเมนูทั้งหมด
+                    </button>
+                  )}
+                  {!isReadOnly && (
+                    <button
+                      type="button"
+                      onClick={() => onOpenQuickAdd('menu')}
+                      className="inline-flex items-center gap-1 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-emerald-700"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      เพิ่มเมนูใหม่
+                    </button>
+                  )}
+                </div>
               </div>
             ) : (
               <div className="space-y-6">
@@ -972,7 +1037,7 @@ export function SimpleModeView({
                                       {m.menu.sellingPrice} บ.
                                     </div>
                                   ) : (
-                                    <div className="flex items-center gap-2 tabular-nums">
+                                    <div className="flex items-center gap-1.5 tabular-nums">
                                       <button
                                         type="button"
                                         onClick={() =>
@@ -980,13 +1045,26 @@ export function SimpleModeView({
                                             sellingPrice: Math.max(1, m.menu.sellingPrice - 1),
                                           })
                                         }
-                                        className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-300 bg-white text-lg font-bold text-slate-700 hover:bg-slate-100"
-                                        aria-label="ลดราคา 1 บาท"
+                                        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-slate-300 bg-white text-lg font-bold text-slate-700 hover:bg-slate-100"
+                                        aria-label={`ลดราคา ${m.menu.name} 1 บาท`}
                                       >
                                         -
                                       </button>
-                                      <div className="min-w-[66px] text-center text-xl font-extrabold text-slate-900">
-                                        {m.menu.sellingPrice} บ.
+                                      <div className="flex items-center rounded-xl border border-slate-300 bg-white px-2 focus-within:border-emerald-500 focus-within:ring-2 focus-within:ring-emerald-100">
+                                        <input
+                                          type="number"
+                                          min={1}
+                                          value={m.menu.sellingPrice === 0 ? '' : m.menu.sellingPrice}
+                                          onChange={(e) => {
+                                            const raw = e.target.value;
+                                            onUpdateMenu(m.menu.id, {
+                                              sellingPrice: raw === '' ? 0 : Math.max(0, Number(raw) || 0),
+                                            });
+                                          }}
+                                          aria-label={`ราคาขาย ${m.menu.name} (บาท)`}
+                                          className="h-9 w-12 bg-transparent text-center text-lg font-extrabold text-slate-900 focus:outline-none"
+                                        />
+                                        <span className="text-xs font-bold text-slate-500">บ.</span>
                                       </div>
                                       <button
                                         type="button"
@@ -995,8 +1073,8 @@ export function SimpleModeView({
                                             sellingPrice: m.menu.sellingPrice + 1,
                                           })
                                         }
-                                        className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-300 bg-white text-lg font-bold text-slate-700 hover:bg-slate-100"
-                                        aria-label="เพิ่มราคา 1 บาท"
+                                        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-slate-300 bg-white text-lg font-bold text-slate-700 hover:bg-slate-100"
+                                        aria-label={`เพิ่มราคา ${m.menu.name} 1 บาท`}
                                       >
                                         +
                                       </button>
@@ -1017,14 +1095,17 @@ export function SimpleModeView({
                                   <div className="text-xs font-semibold opacity-80">
                                     {shownProfit >= 0
                                       ? 'เหลือกำไรเข้ากระเป๋า'
-                                      : '⚠️ ขาดทุนต่อแก้ว!'}
+                                      : isFried
+                                        ? '⚠️ ขาดทุนต่อกล่อง!'
+                                        : '⚠️ ขาดทุนต่อแก้ว!'}
                                   </div>
                                   <div className="mt-0.5 text-3xl font-extrabold">
                                     {shownProfit >= 0 ? '+' : ''}
                                     {shownProfit.toFixed(2)} บ.
                                   </div>
                                   <div className="mt-1.5 text-xs opacity-75">
-                                    {activePlatform.shortName} หัก {grabCut.toFixed(2)} บ. ({effectiveGpPctText}%) · ต้นทุน+แก้ว{' '}
+                                    {activePlatform.shortName} หัก {grabCut.toFixed(2)} บ. ({effectiveGpPctText}%) ·{' '}
+                                    {isFried ? 'ต้นทุน+กล่อง' : 'ต้นทุน+แก้ว'}{' '}
                                     {shownCost.toFixed(2)} บ.
                                   </div>
                                 </div>
@@ -1040,10 +1121,12 @@ export function SimpleModeView({
                                 >
                                   <span>
                                     {isOpen
-                                      ? 'ซ่อนสูตรชง'
+                                      ? isFried
+                                        ? 'ซ่อนสูตรทอด'
+                                        : 'ซ่อนสูตรชง'
                                       : isReadOnly
-                                        ? `ดูสูตรชง (${m.menu.recipe.length} อย่าง)`
-                                        : `ดู / แก้สูตรชง (${m.menu.recipe.length} อย่าง)`}
+                                        ? `ดู${isFried ? 'สูตรทอด' : 'สูตรชง'} (${m.menu.recipe.length} อย่าง)`
+                                        : `ดู / แก้${isFried ? 'สูตรทอด' : 'สูตรชง'} (${m.menu.recipe.length} อย่าง)`}
                                   </span>
                                   {isOpen ? (
                                     <ChevronUp className="h-4 w-4" />
@@ -1057,7 +1140,7 @@ export function SimpleModeView({
                                   <div className="mt-3 space-y-2.5 border-t border-slate-200 pt-3 text-sm">
                                     {m.menu.brewSteps && (
                                       <p className="rounded-lg bg-amber-50/70 p-2.5 text-xs text-amber-950">
-                                        <strong>วิธีชง:</strong> {m.menu.brewSteps}
+                                        <strong>{isFried ? 'วิธีทำ:' : 'วิธีชง:'}</strong> {m.menu.brewSteps}
                                       </p>
                                     )}
 
@@ -1682,10 +1765,10 @@ export function SimpleModeView({
                 </div>
               </div>
 
-              {/* Row 3: Grab Step 4 Bid Mode + Custom Baht-Per-Order Picker */}
+              {/* Row 3: Bid Mode + Custom Baht-Per-Order Picker */}
               <div>
                 <div className="text-xs font-bold text-slate-700 sm:text-sm">
-                  3. อยากยอมจ่ายค่าแอดต่อออเดอร์กี่บาท? (ขั้นที่ 4 ในแอป GrabMerchant)
+                  3. อยากยอมจ่ายค่าแอดต่อออเดอร์กี่บาท? ({activePlatform.merchantApp})
                 </div>
                 <div className="mt-2 grid grid-cols-1 gap-2 text-xs font-bold sm:grid-cols-2 sm:text-sm">
                   <button
@@ -1889,11 +1972,11 @@ export function SimpleModeView({
                           <div className="text-xs text-slate-700">
                             {adPlan.isOverallLoss
                               ? adBidMode === 'auto32'
-                                ? `โดนค่าแอด ${adPlan.cpoPerOrder} บ./บิล สูงกว่ากำไรน้ำแก้วละ ~10–12 บ. — ต้องกด "กำหนดเอง" เท่านั้น!`
+                                ? `โดนค่าแอด ${adPlan.cpoPerOrder} บ./บิล สูงกว่ากำไรต่อรายการ ~10–12 บ. — ต้องคุมค่าแอดเองหรือใช้โปรส่วนลดขั้นต่ำแทน!`
                                 : extraDiscountPct > 0 && !isCustomOverpriced
-                                  ? `หัก GP 32.1% + ลด ${extraDiscountPct}% + ค่าแอด ${adPlan.adPerCup.toFixed(2)} บ./แก้ว แล้วติดลบเฉลี่ย ${adPlan.avgProfitPerCupWithAd.toFixed(2)} บ./แก้ว — แนะนำปิดส่วนลด (0%) หรือปรับราคาป้ายก่อน`
-                                  : `หัก GP 32.1%${extraDiscountPct > 0 ? ` + ลด ${extraDiscountPct}%` : ''} + ต้นทุนแก้ว + ค่าแอด ${adPlan.adPerCup.toFixed(2)} บ./แก้ว แล้วติดลบเฉลี่ย ${adPlan.avgProfitPerCupWithAd.toFixed(2)} บ./แก้ว`
-                              : `หัก GP 32.1%${extraDiscountPct > 0 ? ` + ลด ${extraDiscountPct}%` : ''} + ต้นทุนแก้ว + ค่าแอด ${adPlan.adPerCup.toFixed(2)} บ./แก้ว แล้ว เหลือกำไรเฉลี่ย +${adPlan.avgProfitPerCupWithAd.toFixed(2)} บ./แก้ว`}
+                                  ? `หัก ${activePlatform.shortName} ${effectiveGpPctText}% + ลด ${extraDiscountPct}% + ค่าแอด ${adPlan.adPerCup.toFixed(2)} บ./รายการ แล้วติดลบเฉลี่ย ${adPlan.avgProfitPerCupWithAd.toFixed(2)} บ. — แนะนำปิดส่วนลด (0%) หรือปรับราคาป้ายก่อน`
+                                  : `หัก ${activePlatform.shortName} ${effectiveGpPctText}%${extraDiscountPct > 0 ? ` + ลด ${extraDiscountPct}%` : ''} + ต้นทุน + ค่าแอด ${adPlan.adPerCup.toFixed(2)} บ./รายการ แล้วติดลบเฉลี่ย ${adPlan.avgProfitPerCupWithAd.toFixed(2)} บ.`
+                              : `หัก ${activePlatform.shortName} ${effectiveGpPctText}%${extraDiscountPct > 0 ? ` + ลด ${extraDiscountPct}%` : ''} + ต้นทุน + ค่าแอด ${adPlan.adPerCup.toFixed(2)} บ./รายการ แล้ว เหลือกำไรเฉลี่ย +${adPlan.avgProfitPerCupWithAd.toFixed(2)} บ.`}
                           </div>
                         </div>
                       </div>
@@ -1937,7 +2020,7 @@ export function SimpleModeView({
                     <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3 tabular-nums">
                       <div className="rounded-xl bg-white p-3.5 shadow-2xs">
                         <div className="text-[11px] font-bold text-slate-500">
-                          📱 เลขที่ต้องกรอกในแอป Grab
+                          📱 ตั้งค่าในแอป {activePlatform.merchantApp}
                         </div>
                         <div className="mt-1 text-base font-extrabold text-slate-900">
                           งบ {adPlan.safeBudget.toLocaleString()} บ./วัน
@@ -1957,8 +2040,16 @@ export function SimpleModeView({
                             ? 'ปล่อยอัตโนมัติ (~32 บ./บิล — เสี่ยงขาดทุน!)'
                             : isZeroAd
                               ? 'ไม่ยิงแอด (จ่าย 0 บ.)'
-                              : `กด "กำหนดเอง" ใส่ ${adPlan.cpoPerOrder} บ./บิล`}
+                              : `กำหนดเอง ${adPlan.cpoPerOrder} บ./บิล`}
                         </div>
+                        {activePlatform.id === 'grab' &&
+                          adBidMode === 'safe10' &&
+                          adPlan.cpoPerOrder > 0 &&
+                          adPlan.cpoPerOrder <= 30 && (
+                            <div className="mt-1 rounded-md bg-amber-50 px-2 py-1 text-[10px] font-bold text-amber-800">
+                              ⚠️ แอป GrabMerchant จริงล็อกขั้นต่ำ &gt; 30 บ. (31 บ./บิล) แนะนำใช้โปรลด 10% ขั้นต่ำ ฿90 แทน
+                            </div>
+                          )}
                       </div>
 
                       <div className="rounded-xl bg-white p-3.5 shadow-2xs">
@@ -2089,6 +2180,7 @@ export function SimpleModeView({
                 {adPlan.menuRows.map(({ metrics: m, profitWithAd, safePrice10 }) => {
                   const cupSize = m.menu.cupSize ?? '20oz';
                   const cupStyle = CUP_SIZE_STYLES[cupSize];
+                  const isFried = m.menu.category === 'fried';
                   const isLoss = profitWithAd < 0;
                   return (
                     <div
@@ -2102,9 +2194,11 @@ export function SimpleModeView({
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex min-w-0 items-center gap-2">
                           <span
-                            className={`shrink-0 rounded-lg px-2 py-0.5 text-[11px] font-extrabold ${cupStyle.solidBadge}`}
+                            className={`shrink-0 rounded-lg px-2 py-0.5 text-[11px] font-extrabold ${
+                              isFried ? 'bg-orange-500 text-white' : cupStyle.solidBadge
+                            }`}
                           >
-                            {cupStyle.label}
+                            {isFried ? '🍟 ของทอด' : cupStyle.label}
                           </span>
                           <span className="truncate text-base font-black text-slate-950 sm:text-lg">
                             {m.menu.name}

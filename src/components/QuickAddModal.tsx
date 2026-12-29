@@ -527,17 +527,26 @@ export function QuickAddModal({
                     className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-medium focus:border-emerald-500 focus:outline-none"
                   />
                 </label>
-                <label className="sm:col-span-2">
-                  <span className="font-semibold text-slate-700">ขนาดแก้ว</span>
-                  <select
-                    value={menuCupSize}
-                    onChange={(e) => setMenuCupSize(e.target.value as CupSize)}
-                    className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-2 py-2 text-sm font-bold"
-                  >
-                    <option value="20oz">20 oz</option>
-                    <option value="16oz">16 oz</option>
-                  </select>
-                </label>
+                {menuCategory === 'fried' ? (
+                  <div className="sm:col-span-2">
+                    <span className="font-semibold text-slate-700">แพ็กเกจ</span>
+                    <div className="mt-1 flex h-[38px] items-center justify-center rounded-xl border border-orange-200 bg-orange-50 px-2 text-xs font-extrabold text-orange-800">
+                      🍟 กล่องของทอด
+                    </div>
+                  </div>
+                ) : (
+                  <label className="sm:col-span-2">
+                    <span className="font-semibold text-slate-700">ขนาดแก้ว</span>
+                    <select
+                      value={menuCupSize}
+                      onChange={(e) => setMenuCupSize(e.target.value as CupSize)}
+                      className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-2 py-2 text-sm font-bold"
+                    >
+                      <option value="20oz">20 oz</option>
+                      <option value="16oz">16 oz</option>
+                    </select>
+                  </label>
+                )}
                 <label className="sm:col-span-3">
                   <span className="font-semibold text-slate-700">หมวดหมู่</span>
                   <select
@@ -564,10 +573,18 @@ export function QuickAddModal({
                   />
                 </label>
                 <label className="sm:col-span-9">
-                  <span className="font-semibold text-slate-700">วิธีชงสั้นๆ (SOP — ไม่บังคับ)</span>
+                  <span className="font-semibold text-slate-700">
+                    {menuCategory === 'fried'
+                      ? 'วิธีทอด / เตรียมเสิร์ฟสั้นๆ (ไม่บังคับ)'
+                      : 'วิธีชงสั้นๆ (SOP — ไม่บังคับ)'}
+                  </span>
                   <input
                     type="text"
-                    placeholder="เช่น ละลายผงในน้ำร้อน 100 มล. เติมนมข้น เทใส่น้ำแข็ง 20 oz"
+                    placeholder={
+                      menuCategory === 'fried'
+                        ? 'เช่น ทอดไฟกลาง 175°C 3 นาที สะเด็ดน้ำมัน คลุกผงเขย่า ใส่กล่อง+ซอส'
+                        : 'เช่น ละลายผงในน้ำร้อน 100 มล. เติมนมข้น เทใส่น้ำแข็ง 20 oz'
+                    }
                     value={menuBrewSteps}
                     onChange={(e) => setMenuBrewSteps(e.target.value)}
                     className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-1.5 text-xs focus:border-emerald-500 focus:outline-none"
@@ -1108,15 +1125,16 @@ export function QuickAddModal({
                   />
                 </label>
                 <label className="sm:col-span-3">
-                  <span className="font-semibold text-slate-700">ใช้กับขนาดแก้วไหน</span>
+                  <span className="font-semibold text-slate-700">ใช้กับเมนูกลุ่มไหน</span>
                   <select
                     value={pkgScope}
                     onChange={(e) => setPkgScope(e.target.value as PackagingScope)}
                     className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-semibold"
                   >
-                    <option value="all">ใช้ได้ทุกขนาด (ทั้ง 16 และ 20 oz)</option>
+                    <option value="all">เครื่องดื่มทุกขนาด (ทั้ง 16 และ 20 oz)</option>
                     <option value="20oz">เฉพาะแก้ว 20 oz</option>
                     <option value="16oz">เฉพาะแก้ว 16 oz</option>
+                    <option value="fried">🍟 เฉพาะเมนูของทอด (กล่อง / ซอส)</option>
                   </select>
                 </label>
               </div>
