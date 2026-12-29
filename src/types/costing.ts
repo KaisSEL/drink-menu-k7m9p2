@@ -10,7 +10,15 @@ export type IngredientCategory =
 export type PackUnit = 'g' | 'ml' | 'piece';
 export type CalcUnit = 'g' | 'ml' | 'piece';
 export type RecipeUnit = 'ml' | 'g' | 'tbsp' | 'piece';
-export type MenuCategory = 'cocoa' | 'milk' | 'tea' | 'soda' | 'coffee' | 'other';
+export type MenuCategory =
+  | 'cocoa'
+  | 'milk'
+  | 'tea'
+  | 'soda'
+  | 'coffee'
+  | 'fried'
+  | 'other';
+export type MenuMainGroup = 'all' | 'drink' | 'fried' | 'other';
 export type CupSize = '16oz' | '20oz';
 export type PackagingScope = 'all' | '16oz' | '20oz';
 export type DeliveryPlatform = 'grab' | 'lineman' | 'shopeefood';

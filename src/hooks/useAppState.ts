@@ -533,6 +533,9 @@ export function useAppState(options?: {
         } else if (patch.cupSize !== undefined) {
           summary = `เปลี่ยนขนาดแก้ว "${name}" เป็น ${patch.cupSize === '16oz' ? '16 oz' : '20 oz'}`;
           key = `menu:cup:${id}`;
+        } else if (patch.category !== undefined) {
+          summary = `ย้ายหมวดเมนู "${name}" เป็น ${patch.category === 'fried' ? 'ของทอด' : patch.category === 'other' ? 'อื่นๆ' : patch.category}`;
+          key = `menu:cat:${id}`;
         } else if (patch.active !== undefined) {
           summary = `${patch.active ? 'เปิดขาย' : 'ปิดพัก'}เมนู "${name}"`;
           key = `menu:active:${id}`;

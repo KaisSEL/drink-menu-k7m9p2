@@ -56,6 +56,7 @@ const CATEGORY_LABEL: Record<MenuCategory, string> = {
   tea: 'เมนูชา',
   soda: 'อิตาเลียนโซดา',
   coffee: 'กาแฟ',
+  fried: 'ของทอด',
   other: 'อื่นๆ',
 };
 

@@ -1,4 +1,4 @@
-import type { CupSize, MenuCategory } from '../types/costing';
+import type { CupSize, MenuCategory, MenuMainGroup } from '../types/costing';
 
 export const MENU_CATEGORY_ORDER: MenuCategory[] = [
   'tea',
@@ -6,7 +6,34 @@ export const MENU_CATEGORY_ORDER: MenuCategory[] = [
   'cocoa',
   'milk',
   'soda',
+  'fried',
   'other',
+];
+
+export const DRINK_SUBCATEGORIES: MenuCategory[] = [
+  'tea',
+  'coffee',
+  'cocoa',
+  'milk',
+  'soda',
+];
+
+export function getMenuMainGroup(category: MenuCategory): Exclude<MenuMainGroup, 'all'> {
+  if (category === 'fried') return 'fried';
+  if (category === 'other') return 'other';
+  return 'drink';
+}
+
+export const MENU_MAIN_GROUPS: {
+  id: MenuMainGroup;
+  label: string;
+  emoji: string;
+  activeClass: string;
+}[] = [
+  { id: 'all', label: 'ทั้งหมด', emoji: '📋', activeClass: 'bg-slate-900 text-white shadow-xs' },
+  { id: 'drink', label: 'เครื่องดื่ม', emoji: '🥤', activeClass: 'bg-emerald-600 text-white shadow-xs' },
+  { id: 'fried', label: 'ของทอด', emoji: '🍟', activeClass: 'bg-orange-500 text-white shadow-xs' },
+  { id: 'other', label: 'อื่นๆ', emoji: '🍱', activeClass: 'bg-indigo-600 text-white shadow-xs' },
 ];
 
 export interface CategoryMeta {
@@ -53,12 +80,19 @@ export const MENU_CATEGORY_META: Record<MenuCategory, CategoryMeta> = {
     pillActiveClass: 'bg-sky-600 text-white',
     headerBgClass: 'bg-sky-50 border-sky-200 text-sky-950',
   },
+  fried: {
+    label: 'หมวดของทอด',
+    shortLabel: 'ของทอด',
+    emoji: '🍟',
+    pillActiveClass: 'bg-orange-500 text-white',
+    headerBgClass: 'bg-orange-50 border-orange-200 text-orange-950',
+  },
   other: {
     label: 'หมวดอื่นๆ',
     shortLabel: 'อื่นๆ',
-    emoji: '🥤',
-    pillActiveClass: 'bg-slate-800 text-white',
-    headerBgClass: 'bg-slate-100 border-slate-200 text-slate-900',
+    emoji: '🍱',
+    pillActiveClass: 'bg-indigo-600 text-white',
+    headerBgClass: 'bg-indigo-50 border-indigo-200 text-indigo-950',
   },
 };
 

@@ -60,12 +60,13 @@ interface QuickAddModalProps {
 type MeasureStyle = 'powder' | 'liquid' | 'piece';
 
 const MENU_CATEGORY_OPTIONS: { value: MenuCategory; label: string }[] = [
-  { value: 'tea', label: 'เมนูชา' },
-  { value: 'cocoa', label: 'โกโก้ / ช็อกโกแลต' },
-  { value: 'milk', label: 'เมนูนมสด' },
-  { value: 'soda', label: 'อิตาเลียนโซดา' },
-  { value: 'coffee', label: 'กาแฟ' },
-  { value: 'other', label: 'เครื่องดื่มอื่นๆ' },
+  { value: 'tea', label: '🥤 เครื่องดื่ม — เมนูชา' },
+  { value: 'coffee', label: '🥤 เครื่องดื่ม — กาแฟ' },
+  { value: 'cocoa', label: '🥤 เครื่องดื่ม — โกโก้ / โอวัลติน' },
+  { value: 'milk', label: '🥤 เครื่องดื่ม — เมนูนมสด' },
+  { value: 'soda', label: '🥤 เครื่องดื่ม — อิตาเลียนโซดา' },
+  { value: 'fried', label: '🍟 ของทอด (เฟรนช์ฟรายส์ / นักเก็ต / ไก่ทอด)' },
+  { value: 'other', label: '🍱 อื่นๆ (ขนม / อาหาร)' },
 ];
 
 export function QuickAddModal({

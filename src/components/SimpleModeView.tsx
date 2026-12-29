@@ -22,8 +22,11 @@ import {
 } from 'lucide-react';
 import {
   CUP_SIZE_STYLES,
+  DRINK_SUBCATEGORIES,
+  getMenuMainGroup,
   MENU_CATEGORY_META,
   MENU_CATEGORY_ORDER,
+  MENU_MAIN_GROUPS,
 } from '../data/categories';
 import {
   DELIVERY_PLATFORM_ORDER,
@@ -44,6 +47,7 @@ import type {
   Ingredient,
   MenuCategory,
   MenuItem,
+  MenuMainGroup,
   PackagingItem,
   RecipeLine,
   RecipeUnit,
@@ -119,6 +123,7 @@ export function SimpleModeView({
 }: SimpleModeViewProps) {
   const [tab, setTab] = useState<SimpleTab>('menus');
   const [catalogView, setCatalogView] = useState<CatalogSubView>('pricing');
+  const [selectedMainGroup, setSelectedMainGroup] = useState<MenuMainGroup>('all');
   const [selectedCategory, setSelectedCategory] = useState<MenuCategory | 'all'>('all');
   const [openRecipeId, setOpenRecipeId] = useState<string | null>(null);
 
@@ -165,6 +170,7 @@ export function SimpleModeView({
       cocoa: 0,
       milk: 0,
       soda: 0,
+      fried: 0,
       other: 0,
     };
     for (const m of catalogSourceList) {
@@ -173,11 +179,37 @@ export function SimpleModeView({
     return counts;
   }, [catalogSourceList]);
 
+  const mainGroupCounts = useMemo(() => {
+    const counts: Record<MenuMainGroup, number> = {
+      all: catalogSourceList.length,
+      drink: 0,
+      fried: 0,
+      other: 0,
+    };
+    for (const m of catalogSourceList) {
+      const grp = getMenuMainGroup(m.menu.category);
+      counts[grp] += 1;
+    }
+    return counts;
+  }, [catalogSourceList]);
+
   const groupedCatalog = useMemo(() => {
-    const catsToShow =
-      selectedCategory === 'all'
-        ? MENU_CATEGORY_ORDER.filter((cat) => categoryCounts[cat] > 0)
-        : [selectedCategory];
+    let catsToShow: MenuCategory[];
+    if (selectedMainGroup === 'fried') {
+      catsToShow = ['fried'];
+    } else if (selectedMainGroup === 'other') {
+      catsToShow = ['other'];
+    } else if (selectedMainGroup === 'drink') {
+      catsToShow =
+        selectedCategory === 'all'
+          ? DRINK_SUBCATEGORIES.filter((cat) => categoryCounts[cat] > 0)
+          : [selectedCategory];
+    } else {
+      catsToShow =
+        selectedCategory === 'all'
+          ? MENU_CATEGORY_ORDER.filter((cat) => categoryCounts[cat] > 0)
+          : [selectedCategory];
+    }
     return catsToShow
       .map((cat) => ({
         category: cat,
@@ -185,7 +217,7 @@ export function SimpleModeView({
         items: catalogSourceList.filter((m) => m.menu.category === cat),
       }))
       .filter((g) => g.items.length > 0);
-  }, [catalogSourceList, selectedCategory, categoryCounts]);
+  }, [catalogSourceList, selectedMainGroup, selectedCategory, categoryCounts]);
 
   // Instant All-Menu GrabAds Plan (calibrated directly to @aezs.tk clip + shop data)
   const adPlan = useMemo(() => {
@@ -577,40 +609,76 @@ export function SimpleModeView({
               </div>
             </div>
 
-            {/* Thai Category Catalog Filter Pills */}
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setSelectedCategory('all')}
-                className={`rounded-xl px-3.5 py-2 text-sm font-bold transition ${
-                  selectedCategory === 'all'
-                    ? 'bg-slate-900 text-white shadow-xs'
-                    : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-100'
-                }`}
-              >
-                ทั้งหมด ({catalogSourceList.length})
-              </button>
-              {MENU_CATEGORY_ORDER.filter(
-                (cat) => cat !== 'other' || categoryCounts.other > 0
-              ).map((cat) => {
-                const meta = MENU_CATEGORY_META[cat];
-                const count = categoryCounts[cat];
-                const isSelected = selectedCategory === cat;
-                return (
+            {/* Main Category Group Tabs: ทั้งหมด / เครื่องดื่ม / ของทอด / อื่นๆ */}
+            <div className="space-y-2.5">
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                {MENU_MAIN_GROUPS.map((grp) => {
+                  const isActiveGroup = selectedMainGroup === grp.id;
+                  return (
+                    <button
+                      key={grp.id}
+                      type="button"
+                      onClick={() => {
+                        setSelectedMainGroup(grp.id);
+                        setSelectedCategory('all');
+                      }}
+                      className={`flex items-center justify-center gap-1.5 rounded-xl px-3 py-2.5 text-sm font-extrabold transition ${
+                        isActiveGroup
+                          ? grp.activeClass
+                          : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-100'
+                      }`}
+                    >
+                      <span>{grp.emoji}</span>
+                      <span>{grp.label}</span>
+                      <span
+                        className={`rounded-full px-1.5 py-0.5 text-xs tabular-nums ${
+                          isActiveGroup ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600'
+                        }`}
+                      >
+                        {mainGroupCounts[grp.id]}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Sub-Category Filter Pills (shown when viewing ทั้งหมด or เครื่องดื่ม) */}
+              {(selectedMainGroup === 'all' || selectedMainGroup === 'drink') && (
+                <div className="flex flex-wrap items-center gap-1.5">
                   <button
-                    key={cat}
                     type="button"
-                    onClick={() => setSelectedCategory(cat)}
-                    className={`rounded-xl px-3.5 py-2 text-sm font-bold transition ${
-                      isSelected
-                        ? `${meta.pillActiveClass} shadow-xs`
-                        : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-100'
+                    onClick={() => setSelectedCategory('all')}
+                    className={`rounded-lg px-3 py-1.5 text-xs font-bold transition ${
+                      selectedCategory === 'all'
+                        ? 'bg-slate-900 text-white shadow-2xs'
+                        : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-100'
                     }`}
                   >
-                    {meta.emoji} {meta.shortLabel} ({count})
+                    ทุกหมวดย่อย ({selectedMainGroup === 'drink' ? mainGroupCounts.drink : catalogSourceList.length})
                   </button>
-                );
-              })}
+                  {(selectedMainGroup === 'drink' ? DRINK_SUBCATEGORIES : MENU_CATEGORY_ORDER).map(
+                    (cat) => {
+                      const meta = MENU_CATEGORY_META[cat];
+                      const count = categoryCounts[cat];
+                      const isSelected = selectedCategory === cat;
+                      return (
+                        <button
+                          key={cat}
+                          type="button"
+                          onClick={() => setSelectedCategory(cat)}
+                          className={`rounded-lg px-3 py-1.5 text-xs font-bold transition ${
+                            isSelected
+                              ? `${meta.pillActiveClass} shadow-2xs`
+                              : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-100'
+                          }`}
+                        >
+                          {meta.emoji} {meta.shortLabel} ({count})
+                        </button>
+                      );
+                    }
+                  )}
+                </div>
+              )}
             </div>
 
             {/* Pricing Summary Strip (only in Pricing view) */}
@@ -818,26 +886,48 @@ export function SimpleModeView({
                                     </div>
                                   )}
                                   <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-                                    {isReadOnly ? (
-                                      <span
-                                        className={`inline-flex items-center gap-1 rounded-xl px-3 py-1 text-xs font-extrabold shadow-2xs ${cupStyle.solidBadge}`}
-                                      >
-                                        🥤 {cupStyle.label}
-                                      </span>
-                                    ) : (
-                                      <button
-                                        type="button"
-                                        onClick={() =>
-                                          onUpdateMenu(m.menu.id, {
-                                            cupSize: cupSize === '16oz' ? '20oz' : '16oz',
-                                          })
-                                        }
-                                        className={`inline-flex items-center gap-1 rounded-xl px-3 py-1 text-xs font-extrabold shadow-2xs transition ${cupStyle.solidBadge}`}
-                                        title="คลิกเพื่อสลับขนาดแก้ว 16 oz ↔ 20 oz"
-                                      >
-                                        🥤 {cupStyle.label} ⇄
-                                      </button>
-                                    )}
+                                    <div className="flex flex-wrap items-center gap-1.5">
+                                      {isReadOnly ? (
+                                        <span
+                                          className={`inline-flex items-center gap-1 rounded-xl px-3 py-1 text-xs font-extrabold shadow-2xs ${cupStyle.solidBadge}`}
+                                        >
+                                          🥤 {cupStyle.label}
+                                        </span>
+                                      ) : (
+                                        <>
+                                          <button
+                                            type="button"
+                                            onClick={() =>
+                                              onUpdateMenu(m.menu.id, {
+                                                cupSize: cupSize === '16oz' ? '20oz' : '16oz',
+                                              })
+                                            }
+                                            className={`inline-flex items-center gap-1 rounded-xl px-2.5 py-1 text-xs font-extrabold shadow-2xs transition ${cupStyle.solidBadge}`}
+                                            title="คลิกเพื่อสลับขนาดแก้ว 16 oz ↔ 20 oz"
+                                          >
+                                            🥤 {cupStyle.label} ⇄
+                                          </button>
+                                          <select
+                                            value={m.menu.category}
+                                            onChange={(e) =>
+                                              onUpdateMenu(m.menu.id, {
+                                                category: e.target.value as MenuCategory,
+                                              })
+                                            }
+                                            aria-label={`เลือกหมวดหมู่ของ ${m.menu.name}`}
+                                            title="เปลี่ยนหมวดหมู่เมนู (เครื่องดื่ม / ของทอด / อื่นๆ)"
+                                            className="rounded-xl border border-slate-300/80 bg-white/90 px-2 py-1 text-xs font-bold text-slate-700 focus:border-emerald-500 focus:outline-none"
+                                          >
+                                            {MENU_CATEGORY_ORDER.map((cat) => (
+                                              <option key={cat} value={cat}>
+                                                {MENU_CATEGORY_META[cat].emoji}{' '}
+                                                {MENU_CATEGORY_META[cat].shortLabel}
+                                              </option>
+                                            ))}
+                                          </select>
+                                        </>
+                                      )}
+                                    </div>
                                     {!isReadOnly && (
                                       <button
                                         type="button"
