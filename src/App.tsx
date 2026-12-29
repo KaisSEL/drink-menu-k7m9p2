@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import {
   Calculator,
   ClipboardList,
@@ -21,21 +21,48 @@ import {
   isLocalEditorHost,
   ONLINE_SHARE_URL,
 } from './lib/accessControl';
-import { HeaderBar } from './components/HeaderBar';
 import { PrivateLinkGate } from './components/PrivateLinkGate';
-import { KpiStrip } from './components/KpiStrip';
-import { MenusTab } from './components/MenusTab';
-import { IngredientsTab } from './components/IngredientsTab';
-import { HiddenCapexTab } from './components/HiddenCapexTab';
-import { SimulatorTab } from './components/SimulatorTab';
-import { TikTokInsightsTab } from './components/TikTokInsightsTab';
-import { LaunchExportTab } from './components/LaunchExportTab';
-import { DailyOpsTab } from './components/DailyOpsTab';
-import { QuickAddModal, type QuickAddMode } from './components/QuickAddModal';
-import { SyncModal } from './components/SyncModal';
-import { ActivityLogModal } from './components/ActivityLogModal';
 import { SimpleModeView } from './components/SimpleModeView';
+import type { QuickAddMode } from './components/QuickAddModal';
 import type { MenuItem } from './types/costing';
+
+// Lazy-load Pro Mode views & secondary modals to keep mobile first-load fast
+const HeaderBar = lazy(() =>
+  import('./components/HeaderBar').then((m) => ({ default: m.HeaderBar }))
+);
+const KpiStrip = lazy(() =>
+  import('./components/KpiStrip').then((m) => ({ default: m.KpiStrip }))
+);
+const MenusTab = lazy(() =>
+  import('./components/MenusTab').then((m) => ({ default: m.MenusTab }))
+);
+const IngredientsTab = lazy(() =>
+  import('./components/IngredientsTab').then((m) => ({ default: m.IngredientsTab }))
+);
+const HiddenCapexTab = lazy(() =>
+  import('./components/HiddenCapexTab').then((m) => ({ default: m.HiddenCapexTab }))
+);
+const SimulatorTab = lazy(() =>
+  import('./components/SimulatorTab').then((m) => ({ default: m.SimulatorTab }))
+);
+const TikTokInsightsTab = lazy(() =>
+  import('./components/TikTokInsightsTab').then((m) => ({ default: m.TikTokInsightsTab }))
+);
+const LaunchExportTab = lazy(() =>
+  import('./components/LaunchExportTab').then((m) => ({ default: m.LaunchExportTab }))
+);
+const DailyOpsTab = lazy(() =>
+  import('./components/DailyOpsTab').then((m) => ({ default: m.DailyOpsTab }))
+);
+const QuickAddModal = lazy(() =>
+  import('./components/QuickAddModal').then((m) => ({ default: m.QuickAddModal }))
+);
+const SyncModal = lazy(() =>
+  import('./components/SyncModal').then((m) => ({ default: m.SyncModal }))
+);
+const ActivityLogModal = lazy(() =>
+  import('./components/ActivityLogModal').then((m) => ({ default: m.ActivityLogModal }))
+);
 
 type TabId = 'menus' | 'ingredients' | 'capex' | 'simulator' | 'tiktok' | 'launch' | 'ops';
 type UiMode = 'simple' | 'pro';
@@ -373,7 +400,13 @@ export default function App() {
           }}
         />
       ) : (
-        <>
+        <Suspense
+          fallback={
+            <div className="flex min-h-[50vh] items-center justify-center text-sm font-bold text-slate-500">
+              กำลังโหลดโหมดแบบละเอียด...
+            </div>
+          }
+        >
           <HeaderBar
             settings={state.settings}
             hiddenCosts={state.hiddenCosts}
@@ -575,56 +608,64 @@ export default function App() {
           />
         )}
           </main>
-        </>
+        </Suspense>
       )}
 
-      {/* Unified Easy Add Modal (Local Editor Only) */}
-      {!isReadOnly && (
-        <QuickAddModal
-          open={quickAddOpen}
-          initialMode={quickAddMode}
-          duplicateFromMenu={duplicateMenu}
-          menus={state.menus}
-          ingredients={state.ingredients}
-          packaging={state.packaging}
-          settings={state.settings}
-          hiddenCosts={state.hiddenCosts}
-          avgActiveProfitPerCup={weighted.avgActiveProfit}
-          onClose={() => setQuickAddOpen(false)}
-          onAddMenu={addMenu}
-          onAddIngredient={addIngredient}
-          onAddPackaging={addPackaging}
-          onAddEquipment={addEquipment}
-          onNotify={showToast}
-        />
+      {/* Unified Easy Add Modal (Lazy-loaded only when opened) */}
+      {!isReadOnly && quickAddOpen && (
+        <Suspense fallback={null}>
+          <QuickAddModal
+            open={quickAddOpen}
+            initialMode={quickAddMode}
+            duplicateFromMenu={duplicateMenu}
+            menus={state.menus}
+            ingredients={state.ingredients}
+            packaging={state.packaging}
+            settings={state.settings}
+            hiddenCosts={state.hiddenCosts}
+            avgActiveProfitPerCup={weighted.avgActiveProfit}
+            onClose={() => setQuickAddOpen(false)}
+            onAddMenu={addMenu}
+            onAddIngredient={addIngredient}
+            onAddPackaging={addPackaging}
+            onAddEquipment={addEquipment}
+            onNotify={showToast}
+          />
+        </Suspense>
       )}
 
-      {/* Cross-Device Sync & Backup Modal (Local Editor Only) */}
-      {!isReadOnly && (
-        <SyncModal
-          open={syncOpen}
-          state={state}
-          onClose={() => setSyncOpen(false)}
-          onApplySyncedState={applySyncedState}
-          onExportJson={() => {
-            exportJson();
-            showToast('ดาวน์โหลดไฟล์สำรอง JSON แล้ว');
-          }}
-          onImportJson={handleImport}
-          onReset={handleReset}
-          onNotify={showToast}
-        />
+      {/* Cross-Device Sync & Backup Modal (Lazy-loaded only when opened) */}
+      {!isReadOnly && syncOpen && (
+        <Suspense fallback={null}>
+          <SyncModal
+            open={syncOpen}
+            state={state}
+            onClose={() => setSyncOpen(false)}
+            onApplySyncedState={applySyncedState}
+            onExportJson={() => {
+              exportJson();
+              showToast('ดาวน์โหลดไฟล์สำรอง JSON แล้ว');
+            }}
+            onImportJson={handleImport}
+            onReset={handleReset}
+            onNotify={showToast}
+          />
+        </Suspense>
       )}
 
-      {/* Activity Log / Change History Modal */}
-      <ActivityLogModal
-        open={historyOpen}
-        logs={state.activityLogs ?? []}
-        onClose={() => setHistoryOpen(false)}
-        onAddNote={addActivityNote}
-        onClearLogs={clearActivityLogs}
-        onNotify={showToast}
-      />
+      {/* Activity Log / Change History Modal (Lazy-loaded only when opened) */}
+      {historyOpen && (
+        <Suspense fallback={null}>
+          <ActivityLogModal
+            open={historyOpen}
+            logs={state.activityLogs ?? []}
+            onClose={() => setHistoryOpen(false)}
+            onAddNote={addActivityNote}
+            onClearLogs={clearActivityLogs}
+            onNotify={showToast}
+          />
+        </Suspense>
+      )}
 
       {/* Toast Notification */}
       {toast && (

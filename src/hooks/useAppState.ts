@@ -530,6 +530,9 @@ export function useAppState(options?: {
         } else if (patch.sellingPrice !== undefined) {
           summary = `ปรับราคาขาย "${name}" เป็น ${patch.sellingPrice} บ.`;
           key = `menu:price:${id}`;
+        } else if (patch.platformPrices !== undefined) {
+          summary = `ปรับราคาขายเฉพาะแอปของ "${name}"`;
+          key = `menu:pprice:${id}`;
         } else if (patch.cupSize !== undefined) {
           summary = `เปลี่ยนขนาดแก้ว "${name}" เป็น ${patch.cupSize === '16oz' ? '16 oz' : '20 oz'}`;
           key = `menu:cup:${id}`;

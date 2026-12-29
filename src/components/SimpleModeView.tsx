@@ -38,6 +38,7 @@ import {
 import {
   getEffectiveGpRate,
   getIngredientUnitCost,
+  getMenuSellingPrice,
   getNetReceiveRate,
   getPackagingCostPerCup,
   getPackagingItemUnitCost,
@@ -139,6 +140,12 @@ export function SimpleModeView({
   const [extraDiscountPct, setExtraDiscountPct] = useState<0 | 10 | 15 | 20>(0);
   const [showStepGuide, setShowStepGuide] = useState<boolean>(true);
 
+  // Easy Mode Drink + Fried Combo Builder state (Tab 3)
+  const [comboItem1Id, setComboItem1Id] = useState<string>('thai_tea_iced');
+  const [comboItem2Id, setComboItem2Id] = useState<string>('french_fries');
+  const [comboPrice, setComboPrice] = useState<number>(89);
+  const [comboApply10Pct, setComboApply10Pct] = useState<boolean>(false);
+
   const effectiveGpRate = getEffectiveGpRate(settings.gpPercent, settings.vatOnGpPercent);
   const effectiveGpPctText = Number((effectiveGpRate * 100).toFixed(2)).toString();
   const netReceiveRate = getNetReceiveRate(settings);
@@ -149,20 +156,104 @@ export function SimpleModeView({
   const isUsingMakro = packagingPerCup20 < 4.5;
 
   const platformComparison = useMemo(() => {
-    const avgPrice = weighted.avgPrice > 0 ? weighted.avgPrice : 45;
-    const avgCost = weighted.avgActiveCost;
+    const source = activeMetricsList.length > 0 ? activeMetricsList : metricsList;
     return DELIVERY_PLATFORM_ORDER.map((pid) => {
       const p = DELIVERY_PLATFORMS[pid];
       const effRate = getEffectiveGpRate(p.defaultGpPercent, p.defaultVatPercent);
-      const net = avgPrice * (1 - effRate);
-      const avgProfit = net - avgCost;
+      let sumProfit = 0;
+      let sumDeduct = 0;
+      for (const m of source) {
+        const price = getMenuSellingPrice(m.menu, pid);
+        const cost = hiddenCosts.includeHiddenCosts ? m.realTotalCost : m.baselineTotalCost;
+        sumProfit += price * (1 - effRate) - cost;
+        sumDeduct += price * effRate;
+      }
+      const denom = Math.max(1, source.length);
       return {
         platform: p,
-        avgProfit,
-        deductBaht: avgPrice * effRate,
+        avgProfit: sumProfit / denom,
+        deductBaht: sumDeduct / denom,
       };
     });
-  }, [weighted]);
+  }, [activeMetricsList, metricsList, hiddenCosts.includeHiddenCosts]);
+
+  const handleSetPlatformPrice = (menu: MenuItem, nextPrice: number) => {
+    if (activePlatform.id === 'grab') {
+      onUpdateMenu(menu.id, { sellingPrice: nextPrice });
+    } else {
+      onUpdateMenu(menu.id, {
+        platformPrices: {
+          ...(menu.platformPrices ?? {}),
+          [activePlatform.id]: nextPrice,
+        },
+      });
+    }
+  };
+
+  const handleClearPlatformPrice = (menu: MenuItem) => {
+    if (activePlatform.id === 'grab' || !menu.platformPrices) return;
+    const nextMap = { ...menu.platformPrices };
+    delete nextMap[activePlatform.id];
+    onUpdateMenu(menu.id, { platformPrices: nextMap });
+  };
+
+  const handleBumpShopeeAll = (delta: number) => {
+    const targetList = activeMetricsList.length > 0 ? activeMetricsList : metricsList;
+    for (const m of targetList) {
+      const nextPrice = Math.max(1, m.menu.sellingPrice + delta);
+      onUpdateMenu(m.menu.id, {
+        platformPrices: {
+          ...(m.menu.platformPrices ?? {}),
+          shopeefood: nextPrice,
+        },
+      });
+    }
+  };
+
+  const easyComboResult = useMemo(() => {
+    const pool = activeMetricsList.length > 0 ? activeMetricsList : metricsList;
+    const item1 = pool.find((m) => m.menu.id === comboItem1Id) ?? pool[0];
+    const item2 =
+      pool.find((m) => m.menu.id === comboItem2Id) ??
+      pool.find((m) => m.menu.category === 'fried') ??
+      pool[1] ??
+      pool[0];
+    if (!item1 || !item2) return null;
+
+    const p1 = item1.effectiveSellingPrice ?? item1.menu.sellingPrice;
+    const p2 = item2.effectiveSellingPrice ?? item2.menu.sellingPrice;
+    const regularSum = p1 + p2;
+    const cost1 = hiddenCosts.includeHiddenCosts ? item1.realTotalCost : item1.baselineTotalCost;
+    const cost2 = hiddenCosts.includeHiddenCosts ? item2.realTotalCost : item2.baselineTotalCost;
+    const totalCost = cost1 + cost2;
+    const safeComboPrice = Math.max(0, comboPrice);
+    const promoDisc =
+      comboApply10Pct && safeComboPrice >= 90 ? Math.min(15, safeComboPrice * 0.1) : 0;
+    const netReceive = safeComboPrice * netReceiveRate - promoDisc;
+    const netProfit = netReceive - totalCost;
+
+    return {
+      item1,
+      item2,
+      regularSum,
+      customerSaves: Math.max(0, regularSum - (safeComboPrice - promoDisc)),
+      totalCost,
+      promoDisc,
+      netReceive,
+      netProfit,
+      reachesPromoMin90: safeComboPrice >= 90,
+      isLoss: netProfit < 0,
+    };
+  }, [
+    activeMetricsList,
+    metricsList,
+    comboItem1Id,
+    comboItem2Id,
+    comboPrice,
+    comboApply10Pct,
+    hiddenCosts.includeHiddenCosts,
+    netReceiveRate,
+  ]);
 
   const catalogSourceList =
     isReadOnly || catalogView === 'barista' ? activeMetricsList : metricsList;
@@ -270,9 +361,9 @@ export function SimpleModeView({
       const cupCost = hiddenCosts.includeHiddenCosts
         ? m.realTotalCost
         : m.baselineTotalCost;
-      const discountBaht = m.menu.sellingPrice * discFrac;
-      const profitWithAd =
-        m.menu.sellingPrice * netReceiveRate - discountBaht - cupCost - adPerCup;
+      const shownPrice = m.effectiveSellingPrice ?? m.menu.sellingPrice;
+      const discountBaht = shownPrice * discFrac;
+      const profitWithAd = shownPrice * netReceiveRate - discountBaht - cupCost - adPerCup;
       const safePrice10 =
         denom > 0.05 ? Math.ceil((cupCost + adPerCup + 10) / denom) : null;
 
@@ -473,6 +564,20 @@ export function SimpleModeView({
               </>
             )}
           </div>
+          {!isReadOnly && activePlatform.id === 'shopeefood' && (
+            <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-orange-200 bg-orange-50/80 px-3 py-2 text-xs">
+              <span className="font-semibold text-orange-950">
+                💡 ShopeeFood หัก GP 34.24% (แพงกว่า Grab ~1 บ./แก้ว) — ตั้งราคาแยกเฉพาะ ShopeeFood ได้เลยโดยไม่กระทบ Grab
+              </span>
+              <button
+                type="button"
+                onClick={() => handleBumpShopeeAll(3)}
+                className="shrink-0 rounded-lg bg-orange-500 px-3 py-1.5 font-extrabold text-white shadow-2xs hover:bg-orange-600"
+              >
+                + บวก ShopeeFood +3 บ. ทุกเมนู
+              </button>
+            </div>
+          )}
         </div>
       </header>
 
@@ -583,6 +688,20 @@ export function SimpleModeView({
               );
             })}
           </div>
+          {!isReadOnly && activePlatform.id === 'shopeefood' && (
+            <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-orange-200 bg-orange-50/80 px-3 py-2 text-xs">
+              <span className="font-semibold text-orange-950">
+                💡 ShopeeFood หัก GP 34.24% (แพงกว่า Grab ~1 บ./แก้ว) — ตั้งราคาแยกเฉพาะ ShopeeFood ได้เลยโดยไม่กระทบ Grab
+              </span>
+              <button
+                type="button"
+                onClick={() => handleBumpShopeeAll(3)}
+                className="shrink-0 rounded-lg bg-orange-500 px-3 py-1.5 font-extrabold text-white shadow-2xs hover:bg-orange-600"
+              >
+                + บวก ShopeeFood +3 บ. ทุกเมนู
+              </button>
+            </div>
+          )}
         </div>
 
         {/* ================= TAB 1: เมนู & กำไร ================= */}
@@ -912,7 +1031,12 @@ export function SimpleModeView({
                           const cupSize = m.menu.cupSize ?? '20oz';
                           const cupStyle = CUP_SIZE_STYLES[cupSize];
                           const isFried = m.menu.category === 'fried';
-                          const grabCut = m.menu.sellingPrice * effectiveGpRate;
+                          const shownPrice = m.effectiveSellingPrice ?? m.menu.sellingPrice;
+                          const hasCustomPlatformPrice =
+                            activePlatform.id !== 'grab' &&
+                            m.menu.platformPrices?.[activePlatform.id] !== undefined &&
+                            m.menu.platformPrices[activePlatform.id] !== m.menu.sellingPrice;
+                          const grabCut = shownPrice * effectiveGpRate;
                           const shownCost = hiddenCosts.includeHiddenCosts
                             ? m.realTotalCost
                             : m.baselineTotalCost;
@@ -1027,57 +1151,75 @@ export function SimpleModeView({
                                 </div>
 
                                 <div className="p-4 sm:p-5">
-                                {/* Big Price Adjuster */}
-                                <div className="flex items-center justify-between rounded-xl bg-slate-50 px-3 py-2.5">
-                                  <span className="text-sm font-medium text-slate-600">
-                                    ขายบน {activePlatform.shortName}
-                                  </span>
-                                  {isReadOnly ? (
-                                    <div className="text-xl font-extrabold text-slate-900 tabular-nums">
-                                      {m.menu.sellingPrice} บ.
-                                    </div>
-                                  ) : (
-                                    <div className="flex items-center gap-1.5 tabular-nums">
-                                      <button
-                                        type="button"
-                                        onClick={() =>
-                                          onUpdateMenu(m.menu.id, {
-                                            sellingPrice: Math.max(1, m.menu.sellingPrice - 1),
-                                          })
-                                        }
-                                        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-slate-300 bg-white text-lg font-bold text-slate-700 hover:bg-slate-100"
-                                        aria-label={`ลดราคา ${m.menu.name} 1 บาท`}
-                                      >
-                                        -
-                                      </button>
-                                      <div className="flex items-center rounded-xl border border-slate-300 bg-white px-2 focus-within:border-emerald-500 focus-within:ring-2 focus-within:ring-emerald-100">
-                                        <input
-                                          type="number"
-                                          min={1}
-                                          value={m.menu.sellingPrice === 0 ? '' : m.menu.sellingPrice}
-                                          onChange={(e) => {
-                                            const raw = e.target.value;
-                                            onUpdateMenu(m.menu.id, {
-                                              sellingPrice: raw === '' ? 0 : Math.max(0, Number(raw) || 0),
-                                            });
-                                          }}
-                                          aria-label={`ราคาขาย ${m.menu.name} (บาท)`}
-                                          className="h-9 w-12 bg-transparent text-center text-lg font-extrabold text-slate-900 focus:outline-none"
-                                        />
-                                        <span className="text-xs font-bold text-slate-500">บ.</span>
+                                {/* Big Price Adjuster (Per-Platform Aware) */}
+                                <div className="rounded-xl bg-slate-50 px-3 py-2.5">
+                                  <div className="flex items-center justify-between">
+                                    <span className="text-sm font-medium text-slate-600">
+                                      ขายบน {activePlatform.shortName}
+                                    </span>
+                                    {isReadOnly ? (
+                                      <div className="text-xl font-extrabold text-slate-900 tabular-nums">
+                                        {shownPrice} บ.
                                       </div>
-                                      <button
-                                        type="button"
-                                        onClick={() =>
-                                          onUpdateMenu(m.menu.id, {
-                                            sellingPrice: m.menu.sellingPrice + 1,
-                                          })
-                                        }
-                                        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-slate-300 bg-white text-lg font-bold text-slate-700 hover:bg-slate-100"
-                                        aria-label={`เพิ่มราคา ${m.menu.name} 1 บาท`}
-                                      >
-                                        +
-                                      </button>
+                                    ) : (
+                                      <div className="flex items-center gap-1.5 tabular-nums">
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            handleSetPlatformPrice(
+                                              m.menu,
+                                              Math.max(1, shownPrice - 1)
+                                            )
+                                          }
+                                          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-slate-300 bg-white text-lg font-bold text-slate-700 hover:bg-slate-100"
+                                          aria-label={`ลดราคา ${m.menu.name} 1 บาท`}
+                                        >
+                                          -
+                                        </button>
+                                        <div className="flex items-center rounded-xl border border-slate-300 bg-white px-2 focus-within:border-emerald-500 focus-within:ring-2 focus-within:ring-emerald-100">
+                                          <input
+                                            type="number"
+                                            min={1}
+                                            value={shownPrice === 0 ? '' : shownPrice}
+                                            onChange={(e) => {
+                                              const raw = e.target.value;
+                                              handleSetPlatformPrice(
+                                                m.menu,
+                                                raw === '' ? 0 : Math.max(0, Number(raw) || 0)
+                                              );
+                                            }}
+                                            aria-label={`ราคาขาย ${m.menu.name} บน ${activePlatform.name} (บาท)`}
+                                            className="h-9 w-12 bg-transparent text-center text-lg font-extrabold text-slate-900 focus:outline-none"
+                                          />
+                                          <span className="text-xs font-bold text-slate-500">บ.</span>
+                                        </div>
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            handleSetPlatformPrice(m.menu, shownPrice + 1)
+                                          }
+                                          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-slate-300 bg-white text-lg font-bold text-slate-700 hover:bg-slate-100"
+                                          aria-label={`เพิ่มราคา ${m.menu.name} 1 บาท`}
+                                        >
+                                          +
+                                        </button>
+                                      </div>
+                                    )}
+                                  </div>
+                                  {hasCustomPlatformPrice && (
+                                    <div className="mt-1.5 flex items-center justify-between text-[11px] text-orange-700 tabular-nums">
+                                      <span className="font-semibold">
+                                        ราคาเฉพาะ {activePlatform.shortName} (Grab ขาย {m.menu.sellingPrice} บ.)
+                                      </span>
+                                      {!isReadOnly && (
+                                        <button
+                                          type="button"
+                                          onClick={() => handleClearPlatformPrice(m.menu)}
+                                          className="font-bold underline hover:text-orange-900"
+                                        >
+                                          ใช้เท่า Grab
+                                        </button>
+                                      )}
                                     </div>
                                   )}
                                 </div>
@@ -2220,7 +2362,10 @@ export function SimpleModeView({
 
                       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 tabular-nums">
                         <span>
-                          ขายตอนนี้ <strong className="text-slate-900">{m.menu.sellingPrice} บ.</strong>
+                          ขายตอนนี้{' '}
+                          <strong className="text-slate-900">
+                            {m.effectiveSellingPrice ?? m.menu.sellingPrice} บ.
+                          </strong>
                         </span>
 
                         {profitWithAd < 10 && safePrice10 !== null && (
@@ -2231,12 +2376,10 @@ export function SimpleModeView({
                           ) : (
                             <button
                               type="button"
-                              onClick={() =>
-                                onUpdateMenu(m.menu.id, { sellingPrice: safePrice10 })
-                              }
+                              onClick={() => handleSetPlatformPrice(m.menu, safePrice10)}
                               className="rounded-lg bg-emerald-100 px-2.5 py-1 text-[11px] font-bold text-emerald-900 transition hover:bg-emerald-200"
                             >
-                              ปรับเป็น {safePrice10} บ. (+10 บ./แก้ว)
+                              ปรับเป็น {safePrice10} บ. (+10 บ.)
                             </button>
                           )
                         )}
@@ -2246,6 +2389,154 @@ export function SimpleModeView({
                 })}
               </div>
             </section>
+
+            {/* CARD 2B: Easy Mode Combo Builder (Drink + Fried / 2-Cup Set) */}
+            {easyComboResult && (
+              <section className="space-y-4 rounded-2xl border border-indigo-200 bg-white p-5 shadow-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h2 className="text-base font-extrabold text-slate-900">
+                      🍟+🥤 จัดเซตจับคู่ (น้ำ + ของทอด หรือ คู่ 2 แก้ว)
+                    </h2>
+                    <p className="text-xs text-slate-500">
+                      ช่วยดันบิลลูกค้าให้ถึงขั้นต่ำโปร ฿90 บน {activePlatform.name} และเช็กกำไรทั้งเซตทันที
+                    </p>
+                  </div>
+                  <span
+                    className={`rounded-full px-3 py-1 text-xs font-extrabold ${
+                      easyComboResult.reachesPromoMin90
+                        ? 'bg-emerald-100 text-emerald-800'
+                        : 'bg-amber-100 text-amber-900'
+                    }`}
+                  >
+                    {easyComboResult.reachesPromoMin90
+                      ? '✅ ถึงขั้นต่ำโปร ฿90 แล้ว!'
+                      : `เพิ่มอีก ${90 - Math.max(0, comboPrice)} บ. ถึงขั้นต่ำ ฿90`}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                  <label className="text-xs">
+                    <span className="font-bold text-slate-700">รายการที่ 1</span>
+                    <select
+                      value={easyComboResult.item1.menu.id}
+                      onChange={(e) => {
+                        setComboItem1Id(e.target.value);
+                        const found = metricsList.find((m) => m.menu.id === e.target.value);
+                        const p2 = easyComboResult.item2.effectiveSellingPrice ?? easyComboResult.item2.menu.sellingPrice;
+                        if (found) {
+                          setComboPrice(
+                            Math.max(40, (found.effectiveSellingPrice ?? found.menu.sellingPrice) + p2 - 5)
+                          );
+                        }
+                      }}
+                      className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm font-bold text-slate-900"
+                    >
+                      {metricsList.map((m) => (
+                        <option key={`c1-${m.menu.id}`} value={m.menu.id}>
+                          {m.menu.name} ({m.effectiveSellingPrice ?? m.menu.sellingPrice} บ.)
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+
+                  <label className="text-xs">
+                    <span className="font-bold text-slate-700">รายการที่ 2</span>
+                    <select
+                      value={easyComboResult.item2.menu.id}
+                      onChange={(e) => {
+                        setComboItem2Id(e.target.value);
+                        const found = metricsList.find((m) => m.menu.id === e.target.value);
+                        const p1 = easyComboResult.item1.effectiveSellingPrice ?? easyComboResult.item1.menu.sellingPrice;
+                        if (found) {
+                          setComboPrice(
+                            Math.max(40, p1 + (found.effectiveSellingPrice ?? found.menu.sellingPrice) - 5)
+                          );
+                        }
+                      }}
+                      className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm font-bold text-slate-900"
+                    >
+                      {metricsList.map((m) => (
+                        <option key={`c2-${m.menu.id}`} value={m.menu.id}>
+                          {m.menu.name} ({m.effectiveSellingPrice ?? m.menu.sellingPrice} บ.)
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+
+                  <div className="text-xs">
+                    <span className="font-bold text-slate-700">ราคาขายเซตนี้ (บ.)</span>
+                    <div className="mt-1 flex items-center gap-1.5 tabular-nums">
+                      <button
+                        type="button"
+                        onClick={() => setComboPrice((p) => Math.max(1, p - 5))}
+                        className="h-10 w-10 shrink-0 rounded-xl border border-slate-300 bg-slate-50 font-extrabold text-slate-700 hover:bg-slate-100"
+                      >
+                        -5
+                      </button>
+                      <input
+                        type="number"
+                        min={1}
+                        value={comboPrice === 0 ? '' : comboPrice}
+                        onChange={(e) =>
+                          setComboPrice(e.target.value === '' ? 0 : Math.max(0, Number(e.target.value) || 0))
+                        }
+                        className="h-10 w-full min-w-0 flex-1 rounded-xl border-2 border-indigo-300 bg-white text-center text-lg font-extrabold text-slate-900 focus:border-indigo-500 focus:outline-none"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setComboPrice((p) => p + 5)}
+                        className="h-10 w-10 shrink-0 rounded-xl border border-slate-300 bg-slate-50 font-extrabold text-slate-700 hover:bg-slate-100"
+                      >
+                        +5
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                <div
+                  className={`flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 p-4 tabular-nums ${
+                    easyComboResult.isLoss
+                      ? 'border-rose-300 bg-rose-50 text-rose-950'
+                      : 'border-emerald-300 bg-emerald-50 text-emerald-950'
+                  }`}
+                >
+                  <div className="space-y-1 text-xs">
+                    <div className="font-bold">
+                      ราคาแยกปกติ {easyComboResult.regularSum} บ. → ลูกค้าประหยัด{' '}
+                      <strong className="text-indigo-700">{easyComboResult.customerSaves.toFixed(0)} บ.</strong>
+                    </div>
+                    <div className="opacity-80">
+                      รับสุทธิหลังหัก {activePlatform.shortName} ({effectiveGpPctText}%)
+                      {easyComboResult.promoDisc > 0 ? ` + โปรลด ${easyComboResult.promoDisc.toFixed(1)} บ.` : ''}:{' '}
+                      <strong>{easyComboResult.netReceive.toFixed(2)} บ.</strong> · ต้นทุนรวมทั้งเซต{' '}
+                      <strong>{easyComboResult.totalCost.toFixed(2)} บ.</strong>
+                    </div>
+                    <label className="inline-flex cursor-pointer items-center gap-1.5 pt-1 font-bold text-slate-700">
+                      <input
+                        type="checkbox"
+                        checked={comboApply10Pct}
+                        onChange={(e) => setComboApply10Pct(e.target.checked)}
+                        className="h-3.5 w-3.5 accent-indigo-600"
+                      />
+                      <span>ลองคิดเผื่อลูกค้าใช้โปรลด 10% (สูงสุด ฿15 ขั้นต่ำ ฿90) ซ้อนด้วย</span>
+                    </label>
+                  </div>
+
+                  <div className="text-right">
+                    <div className="text-[11px] font-bold opacity-75">กำไรสุทธิทั้งเซต</div>
+                    <div
+                      className={`text-3xl font-black ${
+                        easyComboResult.isLoss ? 'text-rose-700' : 'text-emerald-700'
+                      }`}
+                    >
+                      {easyComboResult.netProfit >= 0 ? '+' : ''}
+                      {easyComboResult.netProfit.toFixed(2)} บ.
+                    </div>
+                  </div>
+                </div>
+              </section>
+            )}
 
             {/* CARD 3: Platform-Specific Step Guide (GrabMerchant / WMA / Shopee Partner) */}
             <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">

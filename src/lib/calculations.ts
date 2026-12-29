@@ -2,6 +2,7 @@ import type {
   ComboSet,
   CupSize,
   DailyLogEntry,
+  DeliveryPlatform,
   EquipmentItem,
   GrabAdsSimConfig,
   HiddenCostConfig,
@@ -30,6 +31,7 @@ export interface AddOnMetric {
 
 export interface MenuMetrics {
   menu: MenuItem;
+  effectiveSellingPrice: number;
   rawIngredientCost: number;
   packagingCost: number;
   extraCostPerCup: number;
@@ -159,6 +161,19 @@ export interface Launch30DayResult {
   breaksEvenWithin30Days: boolean;
 }
 
+export function getMenuSellingPrice(
+  menu: MenuItem,
+  platform?: DeliveryPlatform
+): number {
+  if (platform && platform !== 'grab') {
+    const custom = menu.platformPrices?.[platform];
+    if (typeof custom === 'number' && Number.isFinite(custom) && custom >= 0) {
+      return custom;
+    }
+  }
+  return menu.sellingPrice;
+}
+
 export function calculateWeightedAverages(
   metricsList: MenuMetrics[],
   includeHiddenCosts: boolean
@@ -191,7 +206,7 @@ export function calculateWeightedAverages(
 
   for (const m of metricsList) {
     const w = useWeights ? Math.max(0, m.menu.salesMixPct ?? 0) : 1;
-    wPrice += m.menu.sellingPrice * w;
+    wPrice += (m.effectiveSellingPrice ?? m.menu.sellingPrice) * w;
     wRawIng += m.rawIngredientCost * w;
     wActiveCost += (includeHiddenCosts ? m.realTotalCost : m.baselineTotalCost) * w;
     wBaseProfit += m.baselineNetProfit * w;
@@ -446,6 +461,7 @@ export function calculateMenuMetrics(
     };
   });
 
+  const effectiveSellingPrice = getMenuSellingPrice(menu, settings.platform);
   const packagingCost = getPackagingCostPerCup(
     packaging,
     menu.cupSize ?? '20oz',
@@ -453,9 +469,10 @@ export function calculateMenuMetrics(
   );
   const extraCostPerCup = Math.max(0, menu.extraCostPerCup ?? 0);
   const baselineTotalCost = rawIngredientCost + packagingCost + extraCostPerCup;
-  const netReceive = menu.sellingPrice * netReceiveRate;
+  const netReceive = effectiveSellingPrice * netReceiveRate;
   const baselineNetProfit = netReceive - baselineTotalCost;
-  const baselineMarginPct = menu.sellingPrice > 0 ? (baselineNetProfit / menu.sellingPrice) * 100 : 0;
+  const baselineMarginPct =
+    effectiveSellingPrice > 0 ? (baselineNetProfit / effectiveSellingPrice) * 100 : 0;
 
   const wasteCost = rawIngredientCost * (Math.max(0, hidden.wastePercent) / 100);
   const utilitiesPerCup = getUtilitiesPerCup(hidden);
@@ -464,11 +481,13 @@ export function calculateMenuMetrics(
 
   const realTotalCost = baselineTotalCost + totalHiddenCost;
   const realNetProfit = netReceive - realTotalCost;
-  const realMarginPct = menu.sellingPrice > 0 ? (realNetProfit / menu.sellingPrice) * 100 : 0;
+  const realMarginPct =
+    effectiveSellingPrice > 0 ? (realNetProfit / effectiveSellingPrice) * 100 : 0;
 
   const activeTotalCost = hidden.includeHiddenCosts ? realTotalCost : baselineTotalCost;
   const activeNetProfit = netReceive - activeTotalCost;
-  const activeMarginPct = menu.sellingPrice > 0 ? (activeNetProfit / menu.sellingPrice) * 100 : 0;
+  const activeMarginPct =
+    effectiveSellingPrice > 0 ? (activeNetProfit / effectiveSellingPrice) * 100 : 0;
 
   const targetSellingPrice = (activeTotalCost + settings.targetProfitPerCup) / netReceiveRate;
 
@@ -480,6 +499,7 @@ export function calculateMenuMetrics(
 
   return {
     menu,
+    effectiveSellingPrice,
     rawIngredientCost,
     packagingCost,
     extraCostPerCup,

@@ -77,6 +77,7 @@ export interface MenuItem {
   name: string;
   category: MenuCategory;
   sellingPrice: number;
+  platformPrices?: Partial<Record<DeliveryPlatform, number>>;
   cupSize?: CupSize;
   active?: boolean;
   salesMixPct?: number;

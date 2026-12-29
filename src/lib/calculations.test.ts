@@ -14,6 +14,7 @@ import {
   calculateWeightedAverages,
   evaluateDailyLogs,
   getEffectiveGpRate,
+  getMenuSellingPrice,
   getNetReceiveRate,
   getPackagingCostPerCup,
   simulate30DayLaunch,
@@ -522,5 +523,34 @@ describe('Phase 3 Operations — Makro Shopping List, Daily P&L Tracker & Export
     // Localhost always has access (unless testing locked preview)
     expect(hasValidShareLinkAccess('localhost', '')).toBe(true);
     expect(hasValidShareLinkAccess('localhost', '?preview=locked')).toBe(false);
+  });
+
+  it('supports per-platform selling price overrides (ShopeeFood +3 THB) without affecting Grab', () => {
+    const thaiTea = menus.find((m) => m.id === 'thai_tea_iced')!;
+    const withShopeeOverride = {
+      ...thaiTea,
+      platformPrices: { shopeefood: 48 },
+    };
+    expect(getMenuSellingPrice(withShopeeOverride, 'grab')).toBe(45);
+    expect(getMenuSellingPrice(withShopeeOverride, 'lineman')).toBe(45);
+    expect(getMenuSellingPrice(withShopeeOverride, 'shopeefood')).toBe(48);
+
+    const grabRes = calculateMenuMetrics(
+      withShopeeOverride,
+      ingredients,
+      packaging,
+      { ...settings, platform: 'grab', gpPercent: 30, vatOnGpPercent: 7 },
+      hiddenCosts
+    );
+    const shopeeRes = calculateMenuMetrics(
+      withShopeeOverride,
+      ingredients,
+      packaging,
+      { ...settings, platform: 'shopeefood', gpPercent: 32, vatOnGpPercent: 7 },
+      hiddenCosts
+    );
+    expect(grabRes.effectiveSellingPrice).toBe(45);
+    expect(shopeeRes.effectiveSellingPrice).toBe(48);
+    expect(shopeeRes.baselineNetProfit).toBeGreaterThan(grabRes.baselineNetProfit);
   });
 });
