@@ -26,6 +26,11 @@ import {
   MENU_CATEGORY_ORDER,
 } from '../data/categories';
 import {
+  DELIVERY_PLATFORM_ORDER,
+  DELIVERY_PLATFORMS,
+  getPlatformInfo,
+} from '../data/platforms';
+import {
   getEffectiveGpRate,
   getIngredientUnitCost,
   getNetReceiveRate,
@@ -55,6 +60,7 @@ interface SimpleModeViewProps {
   packaging: PackagingItem[];
   settings: StoreSettings;
   hiddenCosts: HiddenCostConfig;
+  onUpdateSettings: (patch: Partial<StoreSettings>) => void;
   isReadOnly: boolean;
   canPublishOnline: boolean;
   isPublishing: boolean;
@@ -90,6 +96,7 @@ export function SimpleModeView({
   packaging,
   settings,
   hiddenCosts,
+  onUpdateSettings,
   isReadOnly,
   canPublishOnline,
   isPublishing,
@@ -125,10 +132,28 @@ export function SimpleModeView({
   const [showStepGuide, setShowStepGuide] = useState<boolean>(true);
 
   const effectiveGpRate = getEffectiveGpRate(settings.gpPercent, settings.vatOnGpPercent);
+  const effectiveGpPctText = Number((effectiveGpRate * 100).toFixed(2)).toString();
   const netReceiveRate = getNetReceiveRate(settings);
+  const activePlatform = getPlatformInfo(settings.platform);
   const packagingPerCup20 = getPackagingCostPerCup(packaging, '20oz');
   const packagingPerCup16 = getPackagingCostPerCup(packaging, '16oz');
   const isUsingMakro = packagingPerCup20 < 4.5;
+
+  const platformComparison = useMemo(() => {
+    const avgPrice = weighted.avgPrice > 0 ? weighted.avgPrice : 45;
+    const avgCost = weighted.avgActiveCost;
+    return DELIVERY_PLATFORM_ORDER.map((pid) => {
+      const p = DELIVERY_PLATFORMS[pid];
+      const effRate = getEffectiveGpRate(p.defaultGpPercent, p.defaultVatPercent);
+      const net = avgPrice * (1 - effRate);
+      const avgProfit = net - avgCost;
+      return {
+        platform: p,
+        avgProfit,
+        deductBaht: avgPrice * effRate,
+      };
+    });
+  }, [weighted]);
 
   const catalogSourceList =
     isReadOnly || catalogView === 'barista' ? activeMetricsList : metricsList;
@@ -300,7 +325,9 @@ export function SimpleModeView({
                 คิดเงินร้านน้ำ (แก้ว 16 &amp; 20 oz)
               </h1>
               <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
-                <span>ขายผ่าน Grab · คิดกำไรเข้าใจง่ายใน 3 วิ</span>
+                <span>
+                  ขายผ่าน {activePlatform.name} (หัก {effectiveGpPctText}%) · คิดกำไรเข้าใจง่ายใน 3 วิ
+                </span>
                 <span
                   className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-bold ${
                     cloudSyncStatus === 'synced'
@@ -449,9 +476,65 @@ export function SimpleModeView({
             }`}
           >
             <Megaphone className="h-5 w-5" />
-            <span>ยิงแอด Grab</span>
+            <span>ยิงแอด &amp; โปร</span>
           </button>
         </nav>
+
+        {/* 3-Platform Switcher: GrabFood / LINE MAN / ShopeeFood */}
+        <div className="rounded-2xl border border-slate-200 bg-white p-3 shadow-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-xs font-extrabold text-slate-700">
+              🛵 เลือกแอปที่กำลังคิดราคา (สลับค่า GP+VAT ให้อัตโนมัติ):
+            </span>
+            <span className="text-[11px] font-semibold text-slate-500 tabular-nums">
+              หักจริง {effectiveGpPctText}% · ร้านรับสุทธิ {(netReceiveRate * 100).toFixed(2).replace(/\.00$/, '')}%
+            </span>
+          </div>
+          <div className="mt-2 grid grid-cols-3 gap-2 tabular-nums">
+            {DELIVERY_PLATFORM_ORDER.map((pid) => {
+              const p = DELIVERY_PLATFORMS[pid];
+              const isSelected = activePlatform.id === pid;
+              const comp = platformComparison.find((c) => c.platform.id === pid);
+              return (
+                <button
+                  key={pid}
+                  type="button"
+                  onClick={() =>
+                    onUpdateSettings({
+                      platform: pid,
+                      gpPercent: p.defaultGpPercent,
+                      vatOnGpPercent: p.defaultVatPercent,
+                    })
+                  }
+                  className={`rounded-xl border-2 px-2.5 py-2 text-left transition ${
+                    isSelected
+                      ? p.activeButtonClass
+                      : 'border-slate-200 bg-slate-50 text-slate-800 hover:bg-slate-100'
+                  }`}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-1">
+                    <span className="text-xs font-extrabold sm:text-sm">{p.name}</span>
+                    <span
+                      className={`rounded-md px-1.5 py-0.5 text-[10px] font-bold ${
+                        isSelected ? 'bg-white/20 text-white' : 'bg-white text-slate-600'
+                      }`}
+                    >
+                      หัก {p.effectiveGpPct}%
+                    </span>
+                  </div>
+                  <div
+                    className={`mt-1 text-[11px] font-semibold ${
+                      isSelected ? 'text-white/90' : 'text-slate-500'
+                    }`}
+                  >
+                    กำไรเฉลี่ย{' '}
+                    {comp ? `${comp.avgProfit >= 0 ? '+' : ''}${comp.avgProfit.toFixed(2)} บ.` : '—'}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
 
         {/* ================= TAB 1: เมนู & กำไร ================= */}
         {tab === 'menus' && (
@@ -777,7 +860,7 @@ export function SimpleModeView({
                                 {/* Big Price Adjuster */}
                                 <div className="flex items-center justify-between rounded-xl bg-slate-50 px-3 py-2.5">
                                   <span className="text-sm font-medium text-slate-600">
-                                    ขายบน Grab
+                                    ขายบน {activePlatform.shortName}
                                   </span>
                                   {isReadOnly ? (
                                     <div className="text-xl font-extrabold text-slate-900 tabular-nums">
@@ -836,7 +919,7 @@ export function SimpleModeView({
                                     {shownProfit.toFixed(2)} บ.
                                   </div>
                                   <div className="mt-1.5 text-xs opacity-75">
-                                    Grab หัก {grabCut.toFixed(2)} บ. · ต้นทุน+แก้ว{' '}
+                                    {activePlatform.shortName} หัก {grabCut.toFixed(2)} บ. ({effectiveGpPctText}%) · ต้นทุน+แก้ว{' '}
                                     {shownCost.toFixed(2)} บ.
                                   </div>
                                 </div>
@@ -1324,14 +1407,49 @@ export function SimpleModeView({
               </div>
             )}
 
-            {/* CARD 1: 3 Big Button Rows -> Instant GrabMerchant Numbers & Daily Profit */}
+            {/* CARD 0: Platform Rules & Real Warning (Grab / LINE MAN / ShopeeFood) */}
+            <section
+              className={`rounded-2xl border-2 p-4 sm:p-5 ${activePlatform.softBadgeClass}`}
+            >
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="space-y-1">
+                  <div className="text-sm font-extrabold sm:text-base">
+                    🛵 {activePlatform.name} ({activePlatform.merchantApp}) — {activePlatform.adModelTitle}
+                  </div>
+                  <p className="text-xs leading-relaxed opacity-90">
+                    {activePlatform.adModelSummary}
+                  </p>
+                  <p className="rounded-xl bg-white/80 px-3 py-2 text-xs font-bold text-slate-900">
+                    ⚠️ {activePlatform.adMinWarning}
+                  </p>
+                  <p className="text-xs font-semibold">
+                    ⭐ โปรที่คุ้มสุดสำหรับร้านน้ำ: {activePlatform.promoTip}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAdBidMode('safe10');
+                    setCustomCpoBaht(0);
+                    setAdCupsPerOrder(2);
+                    setShowExtraDiscount(true);
+                    setExtraDiscountPct(10);
+                  }}
+                  className="shrink-0 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-extrabold text-white shadow-xs transition hover:bg-slate-800"
+                >
+                  ⚡ ลองจำลองโปรลด 10% (2 แก้ว ไม่ยิงแอด)
+                </button>
+              </div>
+            </section>
+
+            {/* CARD 1: 3 Big Button Rows -> Instant Numbers & Daily Profit */}
             <section className="space-y-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
               <div>
                 <h2 className="text-base font-extrabold text-slate-900 sm:text-lg">
-                  📣 ตั้งค่ายิงแอด Grab หน้าค้นหา (ตามคลิป @aezs.tk — ปรับให้ปลอดภัยกับร้านน้ำ)
+                  📣 คำนวณยิงแอด &amp; โปรบน {activePlatform.name} (หัก GP+VAT {effectiveGpPctText}%)
                 </h2>
                 <p className="mt-0.5 text-xs text-slate-500">
-                  กดเลือกแค่ 3 แถวข้างล่าง เว็บจะบอกเลขที่ต้องกรอกในแอป GrabMerchant และเช็กกำไรให้ครบทุกเมนูทันที
+                  กรอกงบและค่าแอดต่อบิลด้านล่าง เว็บจะเช็กกำไรให้ครบทุกเมนูทันที
                 </p>
               </div>
 
@@ -1838,7 +1956,7 @@ export function SimpleModeView({
                     🥤 เช็กกำไรทุกเมนูพร้อมกันเมื่อยิงแอด ({adPlan.menuRows.length} เมนู)
                   </h2>
                   <p className="text-xs text-slate-500">
-                    หัก GP 32.1% + ต้นทุนแก้ว + ค่าแอด{' '}
+                    หัก {activePlatform.shortName} {effectiveGpPctText}% + ต้นทุนแก้ว + ค่าแอด{' '}
                     <strong>{adPlan.adPerCup.toFixed(2)} บ./แก้ว</strong>
                     {extraDiscountPct > 0 ? ` + ส่วนลด ${extraDiscountPct}%` : ''} เรียบร้อยแล้ว
                   </p>
@@ -1922,7 +2040,7 @@ export function SimpleModeView({
               </div>
             </section>
 
-            {/* CARD 3: 5-Step GrabMerchant Tap Guide (Embedded Live Shop Numbers) */}
+            {/* CARD 3: Platform-Specific Step Guide (GrabMerchant / WMA / Shopee Partner) */}
             <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <button
@@ -1930,86 +2048,53 @@ export function SimpleModeView({
                   onClick={() => setShowStepGuide((v) => !v)}
                   className="flex items-center gap-2 text-left text-sm font-extrabold text-slate-900 sm:text-base"
                 >
-                  <span>📱 กดตาม 5 ขั้นในแอป GrabMerchant (จากคลิป @aezs.tk พร้อมเลขร้านคุณ)</span>
+                  <span>
+                    📱 คู่มือตั้งค่าในแอป {activePlatform.merchantApp} ({activePlatform.name})
+                  </span>
                   {showStepGuide ? (
                     <ChevronUp className="h-4 w-4 shrink-0 text-slate-500" />
                   ) : (
                     <ChevronDown className="h-4 w-4 shrink-0 text-slate-500" />
                   )}
                 </button>
-                <a
-                  href={TIKTOK_AEZS_URL}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-bold text-slate-700 hover:bg-slate-100"
-                >
-                  <span>เปิดคลิปต้นฉบับ</span>
-                  <ExternalLink className="h-3.5 w-3.5" />
-                </a>
+                {activePlatform.id === 'grab' && (
+                  <a
+                    href={TIKTOK_AEZS_URL}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-bold text-slate-700 hover:bg-slate-100"
+                  >
+                    <span>เปิดคลิปต้นฉบับ @aezs.tk</span>
+                    <ExternalLink className="h-3.5 w-3.5" />
+                  </a>
+                )}
               </div>
 
               {showStepGuide && (
                 <div className="mt-4 space-y-2.5 text-xs sm:text-sm">
                   <ol className="space-y-2">
-                    <li className="flex gap-3 rounded-xl bg-slate-50 p-3">
-                      <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-slate-900 text-xs font-extrabold text-white">
-                        1
-                      </span>
-                      <div>
-                        <strong className="text-slate-900">เตรียมหน้าร้าน:</strong>{' '}
-                        ใส่เมนูและรูปจริงให้ครบทุกแก้วก่อนเริ่มยิงแอด
-                      </div>
-                    </li>
-                    <li className="flex gap-3 rounded-xl bg-slate-50 p-3">
-                      <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-xs font-extrabold text-white">
-                        2
-                      </span>
-                      <div>
-                        <strong className="text-slate-900">เข้าเมนูโฆษณา:</strong>{' '}
-                        เปิด GrabMerchant → <strong>เพิ่มยอดขาย</strong> → <strong>สร้าง</strong> →{' '}
-                        <strong>โฆษณาหน้าค้นหา</strong>
-                      </div>
-                    </li>
-                    <li className="flex gap-3 rounded-xl bg-slate-50 p-3">
-                      <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-xs font-extrabold text-white">
-                        3
-                      </span>
-                      <div>
-                        <strong className="text-slate-900">คำค้นหา &amp; เวลา:</strong>{' '}
-                        เลือกคำค้นหา <strong>อัตโนมัติ</strong> → กลุ่มเป้าหมาย{' '}
-                        <strong>ทุกคน</strong> → <strong>ทุกวันที่ร้านเปิด</strong>
-                      </div>
-                    </li>
-                    <li className="flex gap-3 rounded-xl border-2 border-amber-300 bg-amber-50 p-3">
-                      <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-amber-600 text-xs font-extrabold text-white">
-                        4
-                      </span>
-                      <div className="text-amber-950">
-                        <strong>หน้างบประมาณ (จุดสำคัญสุดของร้านน้ำ!):</strong> เลื่อนงบเป็น{' '}
-                        <strong>{adPlan.safeBudget.toLocaleString()} บ./วัน</strong> · แล้วเลื่อนลงล่างตรง{' '}
-                        <em>ค่าใช้จ่ายต่อคำสั่งซื้อ</em> <strong>อย่าปล่อยอัตโนมัติ!</strong> ให้กด{' '}
-                        <strong>&quot;กำหนดเอง&quot;</strong> แล้วใส่{' '}
-                        <strong>{adPlan.activeManualBaht} บ./บิล</strong> (สูตรแนะนำไม่เกิน{' '}
-                        {adPlan.recommendedCapBaht} บ./บิล)
-                      </div>
-                    </li>
-                    <li className="flex gap-3 rounded-xl bg-slate-50 p-3">
-                      <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-xs font-extrabold text-white">
-                        5
-                      </span>
-                      <div>
-                        <strong className="text-slate-900">กดสร้างโฆษณาได้เลย:</strong>{' '}
-                        ร้านใหม่ได้เครดิตฟรี <strong>400 บ.</strong> (เช็กในอีเมล) · ลูกค้าเก่าค้นหาเองไม่เสียค่าแอด · ปิดเมื่อไหร่ก็ได้
-                      </div>
-                    </li>
+                    {activePlatform.steps.map((step, idx) => (
+                      <li
+                        key={`${activePlatform.id}-step-${idx}`}
+                        className={`flex gap-3 rounded-xl p-3 ${
+                          step.highlight
+                            ? 'border-2 border-amber-300 bg-amber-50 text-amber-950'
+                            : 'bg-slate-50 text-slate-800'
+                        }`}
+                      >
+                        <span
+                          className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-extrabold text-white ${
+                            step.highlight ? 'bg-amber-600' : 'bg-emerald-600'
+                          }`}
+                        >
+                          {idx + 1}
+                        </span>
+                        <div>
+                          <strong>{step.title}:</strong> {step.detail}
+                        </div>
+                      </li>
+                    ))}
                   </ol>
-
-                  <p className="rounded-xl bg-slate-100 px-3.5 py-2.5 text-xs text-slate-600">
-                    💡 <strong>ทำไมร้านน้ำห้ามปล่อยอัตโนมัติตามคลิปเป๊ะ?</strong> ในคลิป @aezs.tk ขายข้าว (ยอดบิล 100–250 บ. และตั้งราคาสูตร{' '}
-                    <code>(ต้นทุน+ค่าแรง)×2 + 10% ÷ 0.679</code>) แต่ร้านน้ำเราแก้วละ 39–55 บ. จึงต้องกด{' '}
-                    <strong>&quot;กำหนดเอง&quot; ไม่เกิน {adPlan.recommendedCapBaht} บ./บิล</strong> และดัน{' '}
-                    <strong>เซตคู่ 2 แก้ว</strong> ขึ้นด้านบนเพื่อไม่ให้ขาดทุนครับ
-                  </p>
                 </div>
               )}
             </section>

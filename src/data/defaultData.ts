@@ -5,6 +5,7 @@ export const APP_STATE_VERSION = 2;
 export const DEFAULT_APP_STATE: AppState = {
   version: APP_STATE_VERSION,
   settings: {
+    platform: 'grab',
     gpPercent: 30,
     vatOnGpPercent: 7,
     targetProfitPerCup: 15,

@@ -337,18 +337,27 @@ export function useAppState(options?: {
 
   const updateSettings = useCallback(
     (patch: Partial<StoreSettings>) => {
-      mutate((prev) => ({
-        ...prev,
-        settings: { ...prev.settings, ...patch },
-        activityLogs: appendActivity(
-          prev.activityLogs,
-          'settings',
-          patch.gpPercent !== undefined
+      mutate((prev) => {
+        const nextSettings = { ...prev.settings, ...patch };
+        const platformLabel =
+          patch.platform === 'lineman'
+            ? 'LINE MAN'
+            : patch.platform === 'shopeefood'
+              ? 'ShopeeFood'
+              : patch.platform === 'grab'
+                ? 'GrabFood'
+                : null;
+        const summary = platformLabel
+          ? `สลับแอปเป็น ${platformLabel} (GP ${nextSettings.gpPercent}% + VAT ${nextSettings.vatOnGpPercent}%)`
+          : patch.gpPercent !== undefined
             ? `ปรับค่า GP เป็น ${patch.gpPercent}%`
-            : 'ปรับตั้งค่าร้าน / กำไรเป้าหมาย',
-          'settings'
-        ),
-      }));
+            : 'ปรับตั้งค่าร้าน / กำไรเป้าหมาย';
+        return {
+          ...prev,
+          settings: nextSettings,
+          activityLogs: appendActivity(prev.activityLogs, 'settings', summary, 'settings'),
+        };
+      });
     },
     [mutate]
   );

@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import type { HiddenCostConfig, StoreSettings } from '../types/costing';
 import { getEffectiveGpRate, getNetReceiveRate } from '../lib/calculations';
+import { DELIVERY_PLATFORM_ORDER, DELIVERY_PLATFORMS, getPlatformInfo } from '../data/platforms';
 import type { QuickAddMode } from './QuickAddModal';
 import type { CloudSyncStatus } from '../lib/supabaseClient';
 
@@ -59,6 +60,7 @@ export function HeaderBar({
 
   const effectiveGpPct = getEffectiveGpRate(settings.gpPercent, settings.vatOnGpPercent) * 100;
   const netReceivePct = getNetReceiveRate(settings) * 100;
+  const activePlatform = getPlatformInfo(settings.platform);
 
   return (
     <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur print:hidden">
@@ -236,7 +238,7 @@ export function HeaderBar({
               <div className="absolute right-0 mt-2 w-72 rounded-xl border border-slate-200 bg-white p-4 shadow-xl">
                 <div className="mb-3 flex items-center justify-between">
                   <span className="text-xs font-semibold text-slate-700">
-                    ตั้งค่าธรรมเนียม GrabFood
+                    เลือกแอปเดลิเวอรี &amp; ค่า GP ({activePlatform.name})
                   </span>
                   <button
                     type="button"
@@ -245,6 +247,33 @@ export function HeaderBar({
                   >
                     ปิด
                   </button>
+                </div>
+                <div className="mb-3 grid grid-cols-3 gap-1.5 text-[11px] font-bold">
+                  {DELIVERY_PLATFORM_ORDER.map((pid) => {
+                    const p = DELIVERY_PLATFORMS[pid];
+                    const selected = activePlatform.id === pid;
+                    return (
+                      <button
+                        key={pid}
+                        type="button"
+                        onClick={() =>
+                          onUpdateSettings({
+                            platform: pid,
+                            gpPercent: p.defaultGpPercent,
+                            vatOnGpPercent: p.defaultVatPercent,
+                          })
+                        }
+                        className={`rounded-lg border px-2 py-1.5 text-center transition ${
+                          selected
+                            ? p.activeButtonClass
+                            : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
+                        }`}
+                      >
+                        <div>{p.shortName}</div>
+                        <div className="text-[10px] opacity-80">{p.effectiveGpPct}%</div>
+                      </button>
+                    );
+                  })}
                 </div>
                 <div className="space-y-3 text-xs">
                   <label className="block">

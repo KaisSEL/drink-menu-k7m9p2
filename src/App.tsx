@@ -338,6 +338,7 @@ export default function App() {
           packaging={state.packaging}
           settings={state.settings}
           hiddenCosts={state.hiddenCosts}
+          onUpdateSettings={updateSettings}
           isReadOnly={isReadOnly}
           canPublishOnline={isLocalEditor}
           isPublishing={isPublishing}

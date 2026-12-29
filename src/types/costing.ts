@@ -13,9 +13,11 @@ export type RecipeUnit = 'ml' | 'g' | 'tbsp' | 'piece';
 export type MenuCategory = 'cocoa' | 'milk' | 'tea' | 'soda' | 'coffee' | 'other';
 export type CupSize = '16oz' | '20oz';
 export type PackagingScope = 'all' | '16oz' | '20oz';
+export type DeliveryPlatform = 'grab' | 'lineman' | 'shopeefood';
 
 export interface StoreSettings {
-  gpPercent: number; // default 30
+  platform?: DeliveryPlatform; // default 'grab'
+  gpPercent: number; // default 30 (Grab/LINE MAN), 32 (ShopeeFood)
   vatOnGpPercent: number; // default 7
   targetProfitPerCup: number; // default 15
   aezsAdBufferPct: number; // default 10 (from @aezs.tk formula)
