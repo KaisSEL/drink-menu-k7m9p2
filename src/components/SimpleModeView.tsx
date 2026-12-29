@@ -142,6 +142,7 @@ export function SimpleModeView({
   const activePlatform = getPlatformInfo(settings.platform);
   const packagingPerCup20 = getPackagingCostPerCup(packaging, '20oz');
   const packagingPerCup16 = getPackagingCostPerCup(packaging, '16oz');
+  const packagingPerFried = getPackagingCostPerCup(packaging, '20oz', 'fried');
   const isUsingMakro = packagingPerCup20 < 4.5;
 
   const platformComparison = useMemo(() => {
@@ -594,7 +595,7 @@ export function SimpleModeView({
                       : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
-                  🧋 ดูสูตรตอนชง (หน้าบาร์)
+                  🧋 ดูสูตรชง / ทอด (หน้าบาร์)
                 </button>
               </div>
 
@@ -773,20 +774,23 @@ export function SimpleModeView({
                         {group.items.map((m) => {
                           const cupSize = m.menu.cupSize ?? '20oz';
                           const cupStyle = CUP_SIZE_STYLES[cupSize];
+                          const isFried = m.menu.category === 'fried';
                           return (
                             <div
                               key={`bar-${m.menu.id}`}
                               className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm"
                             >
-                              {/* Giant Color-Coded Cup Banner */}
+                              {/* Giant Color-Coded Cup / Fried Banner */}
                               <div
-                                className={`flex items-center justify-between gap-2 px-4 py-3.5 ${cupStyle.bannerBg}`}
+                                className={`flex items-center justify-between gap-2 px-4 py-3.5 ${
+                                  isFried ? 'bg-orange-500 text-white' : cupStyle.bannerBg
+                                }`}
                               >
                                 <h3 className="text-xl font-black leading-tight tracking-tight sm:text-2xl">
                                   {m.menu.name}
                                 </h3>
                                 <span className="shrink-0 rounded-xl bg-white/20 px-3 py-1 text-base font-extrabold tracking-wide ring-1 ring-white/40">
-                                  🥤 แก้ว {cupStyle.label}
+                                  {isFried ? '🍟 ของทอด' : `🥤 แก้ว ${cupStyle.label}`}
                                 </span>
                               </div>
 
@@ -842,6 +846,7 @@ export function SimpleModeView({
                           const isOpen = openRecipeId === m.menu.id;
                           const cupSize = m.menu.cupSize ?? '20oz';
                           const cupStyle = CUP_SIZE_STYLES[cupSize];
+                          const isFried = m.menu.category === 'fried';
                           const grabCut = m.menu.sellingPrice * effectiveGpRate;
                           const shownCost = hiddenCosts.includeHiddenCosts
                             ? m.realTotalCost
@@ -851,7 +856,9 @@ export function SimpleModeView({
                           return (
                             <div
                               key={m.menu.id}
-                              className={`flex flex-col justify-between overflow-hidden rounded-2xl border bg-white shadow-sm transition ${cupStyle.cardTopBorder} ${
+                              className={`flex flex-col justify-between overflow-hidden rounded-2xl border bg-white shadow-sm transition ${
+                                isFried ? 'border-t-4 border-t-orange-500' : cupStyle.cardTopBorder
+                              } ${
                                 isOpen
                                   ? 'border-emerald-400 ring-1 ring-emerald-200'
                                   : 'border-slate-200'
@@ -861,9 +868,11 @@ export function SimpleModeView({
                                 {/* Standout Menu Name Header Banner */}
                                 <div
                                   className={`border-b px-5 py-3.5 ${
-                                    cupSize === '16oz'
-                                      ? 'border-sky-200/80 bg-sky-50/90'
-                                      : 'border-amber-200/80 bg-amber-50/90'
+                                    isFried
+                                      ? 'border-orange-200/80 bg-orange-50/90'
+                                      : cupSize === '16oz'
+                                        ? 'border-sky-200/80 bg-sky-50/90'
+                                        : 'border-amber-200/80 bg-amber-50/90'
                                   }`}
                                 >
                                   {isReadOnly ? (
@@ -895,18 +904,24 @@ export function SimpleModeView({
                                         </span>
                                       ) : (
                                         <>
-                                          <button
-                                            type="button"
-                                            onClick={() =>
-                                              onUpdateMenu(m.menu.id, {
-                                                cupSize: cupSize === '16oz' ? '20oz' : '16oz',
-                                              })
-                                            }
-                                            className={`inline-flex items-center gap-1 rounded-xl px-2.5 py-1 text-xs font-extrabold shadow-2xs transition ${cupStyle.solidBadge}`}
-                                            title="คลิกเพื่อสลับขนาดแก้ว 16 oz ↔ 20 oz"
-                                          >
-                                            🥤 {cupStyle.label} ⇄
-                                          </button>
+                                          {isFried ? (
+                                            <span className="inline-flex items-center gap-1 rounded-xl bg-orange-500 px-2.5 py-1 text-xs font-extrabold text-white shadow-2xs">
+                                              🍟 ของทอด (กล่อง)
+                                            </span>
+                                          ) : (
+                                            <button
+                                              type="button"
+                                              onClick={() =>
+                                                onUpdateMenu(m.menu.id, {
+                                                  cupSize: cupSize === '16oz' ? '20oz' : '16oz',
+                                                })
+                                              }
+                                              className={`inline-flex items-center gap-1 rounded-xl px-2.5 py-1 text-xs font-extrabold shadow-2xs transition ${cupStyle.solidBadge}`}
+                                              title="คลิกเพื่อสลับขนาดแก้ว 16 oz ↔ 20 oz"
+                                            >
+                                              🥤 {cupStyle.label} ⇄
+                                            </button>
+                                          )}
                                           <select
                                             value={m.menu.category}
                                             onChange={(e) =>
@@ -1200,13 +1215,17 @@ export function SimpleModeView({
             <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-emerald-200 bg-emerald-50/70 p-5">
               <div>
                 <div className="text-sm font-bold text-emerald-950 tabular-nums">
-                  ค่าแก้ว+ฝา+หลอด+ถุง+น้ำแข็ง:{' '}
+                  ค่าแพ็กเกจ:{' '}
                   <span className="text-lg text-emerald-700">
                     20 oz = {packagingPerCup20.toFixed(2)} บ.
                   </span>{' '}
                   ·{' '}
                   <span className="text-lg text-sky-700">
                     16 oz = {packagingPerCup16.toFixed(2)} บ.
+                  </span>{' '}
+                  ·{' '}
+                  <span className="text-lg text-orange-700">
+                    ของทอด = {packagingPerFried.toFixed(2)} บ.
                   </span>
                 </div>
                 <p className="mt-1 text-xs text-slate-600">
@@ -1291,18 +1310,22 @@ export function SimpleModeView({
                             )}
                             <span
                               className={`rounded-md px-1.5 py-0.5 text-[10px] font-bold ${
-                                pkg.appliesTo === '16oz'
-                                  ? 'bg-sky-100 text-sky-800'
-                                  : pkg.appliesTo === '20oz'
-                                    ? 'bg-emerald-100 text-emerald-800'
-                                    : 'bg-slate-100 text-slate-600'
+                                pkg.appliesTo === 'fried'
+                                  ? 'bg-orange-100 text-orange-800'
+                                  : pkg.appliesTo === '16oz'
+                                    ? 'bg-sky-100 text-sky-800'
+                                    : pkg.appliesTo === '20oz'
+                                      ? 'bg-emerald-100 text-emerald-800'
+                                      : 'bg-slate-100 text-slate-600'
                               }`}
                             >
-                              {pkg.appliesTo === '16oz'
-                                ? 'เฉพาะ 16 oz'
-                                : pkg.appliesTo === '20oz'
-                                  ? 'เฉพาะ 20 oz'
-                                  : 'ใช้ทุกขนาด'}
+                              {pkg.appliesTo === 'fried'
+                                ? 'เฉพาะของทอด'
+                                : pkg.appliesTo === '16oz'
+                                  ? 'เฉพาะ 16 oz'
+                                  : pkg.appliesTo === '20oz'
+                                    ? 'เฉพาะ 20 oz'
+                                    : 'ใช้ทุกขนาด'}
                             </span>
                           </div>
                           <span className="shrink-0 rounded-lg bg-emerald-50 px-2.5 py-1 text-sm font-bold text-emerald-800 tabular-nums">

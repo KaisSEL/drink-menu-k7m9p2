@@ -307,7 +307,7 @@ describe('Phase 3 Operations — Makro Shopping List, Daily P&L Tracker & Export
     expect(res.totalCups).toBe(210);
     expect(res.ingredientLines.length).toBeGreaterThanOrEqual(11);
     // 7 active packaging items (cup_20oz, cup_16oz, lid, straw, bag, ice_20oz, ice_16oz); zip_ice_bag inactive
-    expect(res.packagingLines).toHaveLength(7);
+    expect(res.packagingLines).toHaveLength(9);
     const cup16 = res.packagingLines.find((l) => l.id === 'cup_16oz')!;
     const cup20 = res.packagingLines.find((l) => l.id === 'cup_20oz')!;
     expect(cup16.packsToBuy).toBe(1); // 17% of 210 cups * 1.07 ≈ 38.2 cups -> 1 pack of 50
@@ -492,11 +492,11 @@ describe('Phase 3 Operations — Makro Shopping List, Daily P&L Tracker & Export
     const code = encodeSyncCode(DEFAULT_APP_STATE);
     expect(code.startsWith('GFCOST1:')).toBe(true);
     const decodedDirect = decodeSyncCode(code);
-    expect(decodedDirect?.menus?.length).toBe(13);
+    expect(decodedDirect?.menus?.length).toBe(14);
     expect(decodedDirect?.menus?.[0].name).toBe('โกโก้เย็น (อัปเดต)');
 
     const decodedFromUrl = decodeSyncCode(`http://192.168.1.5:5175/#sync=${encodeURIComponent(code)}`);
-    expect(decodedFromUrl?.ingredients?.length).toBe(15);
+    expect(decodedFromUrl?.ingredients?.length).toBe(18);
   });
 
   it('calculates Makro PRO wholesale packaging for both 20 oz (3.21) and 16 oz (2.82)', () => {

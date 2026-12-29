@@ -20,7 +20,7 @@ export type MenuCategory =
   | 'other';
 export type MenuMainGroup = 'all' | 'drink' | 'fried' | 'other';
 export type CupSize = '16oz' | '20oz';
-export type PackagingScope = 'all' | '16oz' | '20oz';
+export type PackagingScope = 'all' | '16oz' | '20oz' | 'fried';
 export type DeliveryPlatform = 'grab' | 'lineman' | 'shopeefood';
 
 export interface StoreSettings {

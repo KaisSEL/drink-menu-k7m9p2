@@ -7,6 +7,7 @@ import type {
   HiddenCostConfig,
   Ingredient,
   MenuAddOn,
+  MenuCategory,
   MenuItem,
   PackagingItem,
   PromoSimConfig,
@@ -368,10 +369,16 @@ export function getPackagingItemUnitCost(item: PackagingItem): number {
 
 export function getPackagingCostPerCup(
   items: PackagingItem[],
-  cupSize: CupSize = '20oz'
+  cupSize: CupSize = '20oz',
+  menuCategory?: MenuCategory
 ): number {
   return items.reduce((sum, item) => {
     const scope = item.appliesTo ?? 'all';
+    if (menuCategory === 'fried') {
+      if (scope !== 'fried') return sum;
+      return sum + getPackagingItemUnitCost(item);
+    }
+    if (scope === 'fried') return sum;
     if (scope !== 'all' && scope !== cupSize) return sum;
     return sum + getPackagingItemUnitCost(item);
   }, 0);
@@ -439,7 +446,11 @@ export function calculateMenuMetrics(
     };
   });
 
-  const packagingCost = getPackagingCostPerCup(packaging, menu.cupSize ?? '20oz');
+  const packagingCost = getPackagingCostPerCup(
+    packaging,
+    menu.cupSize ?? '20oz',
+    menu.category
+  );
   const extraCostPerCup = Math.max(0, menu.extraCostPerCup ?? 0);
   const baselineTotalCost = rawIngredientCost + packagingCost + extraCostPerCup;
   const netReceive = menu.sellingPrice * netReceiveRate;
@@ -823,13 +834,16 @@ export function calculateShoppingList(
   const reqBaseByIng = new Map<string, number>();
   let cups16 = 0;
   let cups20 = 0;
+  let friedBoxes = 0;
 
   for (const menu of activeMenus) {
     const share = useWeights
       ? Math.max(0, menu.salesMixPct ?? 0) / weightSum
       : 1 / Math.max(1, activeMenus.length);
     const expectedMenuCups = totalCups * share;
-    if ((menu.cupSize ?? '20oz') === '16oz') {
+    if (menu.category === 'fried') {
+      friedBoxes += expectedMenuCups;
+    } else if ((menu.cupSize ?? '20oz') === '16oz') {
       cups16 += expectedMenuCups;
     } else {
       cups20 += expectedMenuCups;
@@ -887,12 +901,19 @@ export function calculateShoppingList(
 
   ingredientLines.sort((a, b) => b.cashToBuy - a.cashToBuy);
 
+  const totalDrinkCups = cups16 + cups20;
   const packagingLines: ShoppingListLine[] = [];
   for (const pkg of packaging) {
     if (!pkg.active || pkg.packQty <= 0) continue;
     const scope = pkg.appliesTo ?? 'all';
     const targetPkgCups =
-      scope === '16oz' ? cups16 : scope === '20oz' ? cups20 : totalCups;
+      scope === 'fried'
+        ? friedBoxes
+        : scope === '16oz'
+          ? cups16
+          : scope === '20oz'
+            ? cups20
+            : totalDrinkCups;
     if (targetPkgCups <= 0) continue;
 
     const requiredQty = targetPkgCups * wasteMult;

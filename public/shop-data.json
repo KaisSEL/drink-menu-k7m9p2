@@ -1,6 +1,7 @@
 {
   "version": 2,
   "settings": {
+    "platform": "grab",
     "gpPercent": 30,
     "vatOnGpPercent": 7,
     "targetProfitPerCup": 15,
@@ -181,6 +182,40 @@
       "gramsPerTbsp": 10,
       "isEstimated": true,
       "note": "ค่าประมาณการ (~215 บ./1,000 ก. · 1 ชต. ≈ 10 ก.) แก้ราคาตามใบเสร็จจริงได้"
+    },
+    {
+      "id": "fries_frozen",
+      "name": "เฟรนช์ฟรายส์แช่แข็ง (ถุง 1 กก.)",
+      "category": "topping",
+      "packPrice": 89,
+      "packSize": 1000,
+      "packUnit": "g",
+      "calcUnit": "g",
+      "isEstimated": true,
+      "note": "ราคาแม็คโครโดยประมาณ (~89 บ./1 กก. · 1 ชุดใช้ 150 ก. ≈ 13.35 บ.)"
+    },
+    {
+      "id": "frying_oil",
+      "name": "น้ำมันปาล์มสำหรับทอด (ขวด 1 ลิตร)",
+      "category": "mixer",
+      "packPrice": 55,
+      "packSize": 1000,
+      "packUnit": "ml",
+      "calcUnit": "ml",
+      "isEstimated": true,
+      "note": "เฉลี่ยน้ำมันซึมและเสื่อมสภาพ ~30 มล./ชุดทอด (≈ 1.65 บ.)"
+    },
+    {
+      "id": "cheese_powder",
+      "name": "ผงเขย่าชีส / บาร์บีคิว (ถุง 500 ก.)",
+      "category": "powder",
+      "packPrice": 145,
+      "packSize": 500,
+      "packUnit": "g",
+      "calcUnit": "g",
+      "gramsPerTbsp": 10,
+      "isEstimated": true,
+      "note": "1 ชต. ≈ 10 ก. (≈ 2.90 บ.) ใช้ครึ่งช้อนต่อชุด ≈ 1.45 บ."
     }
   ],
   "packaging": [
@@ -271,6 +306,28 @@
       "isEstimated": false,
       "appliesTo": "all",
       "note": "ตัวเลือกเสริม (0.55 บ./แก้ว) เปิดใช้เมื่อลูกค้าขอแยกน้ำแข็ง"
+    },
+    {
+      "id": "fried_box",
+      "name": "กล่อง/ถุงกระดาษของทอด + กระดาษซับมัน",
+      "packPrice": 125,
+      "packQty": 50,
+      "unitLabel": "ชุด",
+      "active": true,
+      "isEstimated": true,
+      "appliesTo": "fried",
+      "note": "ใช้เฉพาะเมนูหมวดของทอด (2.50 บ./กล่อง) ไม่คิดรวมกับแก้วน้ำ"
+    },
+    {
+      "id": "fried_sauce",
+      "name": "ซอสมะเขือเทศ / ซอสพริก (ซอง)",
+      "packPrice": 50,
+      "packQty": 50,
+      "unitLabel": "ซอง",
+      "active": true,
+      "isEstimated": true,
+      "appliesTo": "fried",
+      "note": "ใช้เฉพาะเมนูหมวดของทอด (1.00 บ./ซอง)"
     }
   ],
   "menus": [
@@ -457,7 +514,7 @@
       "sellingPrice": 45,
       "cupSize": "20oz",
       "active": true,
-      "salesMixPct": 18,
+      "salesMixPct": 12,
       "waterNote": "น้ำชา 150–175 มล.",
       "brewSteps": "ชงชาตรามือ 2.5 ชต. แช่ 2 นาทีกรองน้ำชา ผสมครีมเทียม+น้ำตาลแดง+ข้นหวาน+ข้นจืด เทใส่น้ำแข็ง 20 oz",
       "extraCostPerCup": 0,
@@ -830,6 +887,51 @@
           "unit": "ml"
         }
       ]
+    },
+    {
+      "id": "french_fries",
+      "name": "เฟรนช์ฟรายส์ทอด",
+      "category": "fried",
+      "sellingPrice": 49,
+      "cupSize": "20oz",
+      "active": true,
+      "salesMixPct": 6,
+      "brewSteps": "ทอดเฟรนช์ฟรายส์ 150 ก. ในน้ำมันร้อน 175°C ประมาณ 3 นาทีจนเหลืองกรอบ สะเด็ดน้ำมัน คลุกผงเขย่า 0.5 ชต. ใส่กล่อง+ซอส",
+      "extraCostPerCup": 0,
+      "addOns": [
+        {
+          "id": "ao_dip_cheese",
+          "name": "เพิ่มดิปชีส (1 ถ้วย)",
+          "extraPrice": 15,
+          "extraCost": 4.5,
+          "enabled": true
+        },
+        {
+          "id": "ao_extra_powder",
+          "name": "เพิ่มผงเขย่าเข้มข้น",
+          "extraPrice": 5,
+          "extraCost": 1.45,
+          "enabled": true
+        }
+      ],
+      "recipe": [
+        {
+          "ingredientId": "fries_frozen",
+          "amount": 150,
+          "unit": "g"
+        },
+        {
+          "ingredientId": "frying_oil",
+          "amount": 30,
+          "unit": "ml"
+        },
+        {
+          "ingredientId": "cheese_powder",
+          "amount": 0.5,
+          "unit": "tbsp"
+        }
+      ],
+      "note": "คิดค่ากล่อง+ซอสของทอด 3.50 บ. แยกจากแก้วน้ำอัตโนมัติ"
     }
   ],
   "hiddenCosts": {
