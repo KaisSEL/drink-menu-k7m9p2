@@ -387,9 +387,10 @@ export function getPackagingCostPerCup(
   cupSize: CupSize = '20oz',
   menuCategory?: MenuCategory
 ): number {
+  const isFoodMenu = menuCategory === 'fried' || menuCategory === 'other';
   return items.reduce((sum, item) => {
     const scope = item.appliesTo ?? 'all';
-    if (menuCategory === 'fried') {
+    if (isFoodMenu) {
       if (scope !== 'fried') return sum;
       return sum + getPackagingItemUnitCost(item);
     }

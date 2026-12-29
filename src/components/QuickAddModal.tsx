@@ -66,7 +66,7 @@ const MENU_CATEGORY_OPTIONS: { value: MenuCategory; label: string }[] = [
   { value: 'milk', label: '🥤 เครื่องดื่ม — เมนูนมสด' },
   { value: 'soda', label: '🥤 เครื่องดื่ม — อิตาเลียนโซดา' },
   { value: 'fried', label: '🍟 ของทอด (เฟรนช์ฟรายส์ / นักเก็ต / ไก่ทอด)' },
-  { value: 'other', label: '🍱 อื่นๆ (ขนม / อาหาร)' },
+  { value: 'other', label: '🍞 ขนมปังปิ้ง / เบเกอรี่ / อื่นๆ (คิดเป็นชิ้น-แผ่น)' },
 ];
 
 export function QuickAddModal({
@@ -527,11 +527,17 @@ export function QuickAddModal({
                     className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-medium focus:border-emerald-500 focus:outline-none"
                   />
                 </label>
-                {menuCategory === 'fried' ? (
+                {menuCategory === 'fried' || menuCategory === 'other' ? (
                   <div className="sm:col-span-2">
                     <span className="font-semibold text-slate-700">แพ็กเกจ</span>
-                    <div className="mt-1 flex h-[38px] items-center justify-center rounded-xl border border-orange-200 bg-orange-50 px-2 text-xs font-extrabold text-orange-800">
-                      🍟 กล่องของทอด
+                    <div
+                      className={`mt-1 flex h-[38px] items-center justify-center rounded-xl border px-2 text-xs font-extrabold ${
+                        menuCategory === 'fried'
+                          ? 'border-orange-200 bg-orange-50 text-orange-800'
+                          : 'border-indigo-200 bg-indigo-50 text-indigo-800'
+                      }`}
+                    >
+                      {menuCategory === 'fried' ? '🍟 กล่องของทอด' : '🍞 กล่อง/ถุงขนม'}
                     </div>
                   </div>
                 ) : (
@@ -576,14 +582,18 @@ export function QuickAddModal({
                   <span className="font-semibold text-slate-700">
                     {menuCategory === 'fried'
                       ? 'วิธีทอด / เตรียมเสิร์ฟสั้นๆ (ไม่บังคับ)'
-                      : 'วิธีชงสั้นๆ (SOP — ไม่บังคับ)'}
+                      : menuCategory === 'other'
+                        ? 'วิธีปิ้ง / ทาหน้า / จัดชิ้นสั้นๆ (ไม่บังคับ)'
+                        : 'วิธีชงสั้นๆ (SOP — ไม่บังคับ)'}
                   </span>
                   <input
                     type="text"
                     placeholder={
                       menuCategory === 'fried'
                         ? 'เช่น ทอดไฟกลาง 175°C 3 นาที สะเด็ดน้ำมัน คลุกผงเขย่า ใส่กล่อง+ซอส'
-                        : 'เช่น ละลายผงในน้ำร้อน 100 มล. เติมนมข้น เทใส่น้ำแข็ง 20 oz'
+                        : menuCategory === 'other'
+                          ? 'เช่น ปิ้งขนมปัง 2 แผ่นจนกรอบนอกนุ่มใน ทาเนย ราดนมข้น ตัด 4 ชิ้นใส่กล่อง'
+                          : 'เช่น ละลายผงในน้ำร้อน 100 มล. เติมนมข้น เทใส่น้ำแข็ง 20 oz'
                     }
                     value={menuBrewSteps}
                     onChange={(e) => setMenuBrewSteps(e.target.value)}
@@ -1134,7 +1144,7 @@ export function QuickAddModal({
                     <option value="all">เครื่องดื่มทุกขนาด (ทั้ง 16 และ 20 oz)</option>
                     <option value="20oz">เฉพาะแก้ว 20 oz</option>
                     <option value="16oz">เฉพาะแก้ว 16 oz</option>
-                    <option value="fried">🍟 เฉพาะเมนูของทอด (กล่อง / ซอส)</option>
+                    <option value="fried">🍟/🍞 เฉพาะของทอด &amp; ขนมปัง (กล่อง / ซอส / ถุง)</option>
                   </select>
                 </label>
               </div>

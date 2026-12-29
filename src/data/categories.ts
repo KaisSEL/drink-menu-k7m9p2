@@ -33,7 +33,7 @@ export const MENU_MAIN_GROUPS: {
   { id: 'all', label: 'ทั้งหมด', emoji: '📋', activeClass: 'bg-slate-900 text-white shadow-xs' },
   { id: 'drink', label: 'เครื่องดื่ม', emoji: '🥤', activeClass: 'bg-emerald-600 text-white shadow-xs' },
   { id: 'fried', label: 'ของทอด', emoji: '🍟', activeClass: 'bg-orange-500 text-white shadow-xs' },
-  { id: 'other', label: 'อื่นๆ', emoji: '🍱', activeClass: 'bg-indigo-600 text-white shadow-xs' },
+  { id: 'other', label: 'ขนมปัง / อื่นๆ', emoji: '🍞', activeClass: 'bg-indigo-600 text-white shadow-xs' },
 ];
 
 export interface CategoryMeta {
@@ -88,9 +88,9 @@ export const MENU_CATEGORY_META: Record<MenuCategory, CategoryMeta> = {
     headerBgClass: 'bg-orange-50 border-orange-200 text-orange-950',
   },
   other: {
-    label: 'หมวดอื่นๆ',
-    shortLabel: 'อื่นๆ',
-    emoji: '🍱',
+    label: 'หมวดขนมปัง / อื่นๆ',
+    shortLabel: 'ขนมปัง/อื่นๆ',
+    emoji: '🍞',
     pillActiveClass: 'bg-indigo-600 text-white',
     headerBgClass: 'bg-indigo-50 border-indigo-200 text-indigo-950',
   },

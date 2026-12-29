@@ -140,6 +140,13 @@ export function SimpleModeView({
   const [extraDiscountPct, setExtraDiscountPct] = useState<0 | 10 | 15 | 20>(0);
   const [showStepGuide, setShowStepGuide] = useState<boolean>(true);
 
+  // Easy Mode Promo Advisor state (Tab 3 primary hero!)
+  const [promoMode, setPromoMode] = useState<'percent' | 'baht'>('percent');
+  const [promoDiscountVal, setPromoDiscountVal] = useState<number>(10);
+  const [promoMaxBaht, setPromoMaxBaht] = useState<number>(15);
+  const [promoMinOrder, setPromoMinOrder] = useState<number>(90);
+  const [showAdsSimulator, setShowAdsSimulator] = useState<boolean>(false);
+
   // Easy Mode Drink + Fried Combo Builder state (Tab 3)
   const [comboItem1Id, setComboItem1Id] = useState<string>('thai_tea_iced');
   const [comboItem2Id, setComboItem2Id] = useState<string>('french_fries');
@@ -377,6 +384,32 @@ export function SimpleModeView({
 
     const safeCount = menuRows.filter((r) => r.profitWithAd >= 0).length;
 
+    const avgProfitBeforePromo = avgPrice * netReceiveRate - avgCost;
+    const calcPromoBill = (itemCount: number) => {
+      const bill = Math.max(promoMinOrder, Math.round(avgPrice * itemCount));
+      const actualItems = Math.max(itemCount, Math.ceil(bill / Math.max(1, avgPrice)));
+      const rawDisc =
+        promoMode === 'percent' ? bill * (Math.max(0, promoDiscountVal) / 100) : Math.max(0, promoDiscountVal);
+      const appliedDisc =
+        bill >= promoMinOrder
+          ? promoMode === 'percent' && promoMaxBaht > 0
+            ? Math.min(promoMaxBaht, rawDisc)
+            : rawDisc
+          : 0;
+      const netReceive = bill * netReceiveRate - appliedDisc;
+      const totalCost = avgCost * actualItems;
+      const netProfit = netReceive - totalCost;
+      return {
+        items: actualItems,
+        bill,
+        appliedDisc,
+        netReceive,
+        totalCost,
+        netProfit,
+        isLoss: netProfit < 0,
+      };
+    };
+
     return {
       avgPrice,
       avgBill,
@@ -393,6 +426,9 @@ export function SimpleModeView({
       freeOrdersCount,
       freeDaysCount,
       avgProfitPerCupWithAd,
+      avgProfitBeforePromo,
+      promoBill2: calcPromoBill(2),
+      promoBill3: calcPromoBill(3),
       estDailyProfit,
       menuRows,
       safeCount,
@@ -409,6 +445,10 @@ export function SimpleModeView({
     adBidMode,
     customCpoBaht,
     extraDiscountPct,
+    promoMode,
+    promoDiscountVal,
+    promoMaxBaht,
+    promoMinOrder,
   ]);
 
   const handleUpdateRecipeLine = (
@@ -630,7 +670,7 @@ export function SimpleModeView({
             }`}
           >
             <Megaphone className="h-5 w-5" />
-            <span>ยิงแอด &amp; โปร</span>
+            <span>แนะนำโปร &amp; จัดเซต</span>
           </button>
         </nav>
 
@@ -1031,6 +1071,8 @@ export function SimpleModeView({
                           const cupSize = m.menu.cupSize ?? '20oz';
                           const cupStyle = CUP_SIZE_STYLES[cupSize];
                           const isFried = m.menu.category === 'fried';
+                          const isBakery = m.menu.category === 'other';
+                          const isFood = isFried || isBakery;
                           const shownPrice = m.effectiveSellingPrice ?? m.menu.sellingPrice;
                           const hasCustomPlatformPrice =
                             activePlatform.id !== 'grab' &&
@@ -1093,9 +1135,13 @@ export function SimpleModeView({
                                         </span>
                                       ) : (
                                         <>
-                                          {isFried ? (
-                                            <span className="inline-flex items-center gap-1 rounded-xl bg-orange-500 px-2.5 py-1 text-xs font-extrabold text-white shadow-2xs">
-                                              🍟 ของทอด (กล่อง)
+                                          {isFood ? (
+                                            <span
+                                              className={`inline-flex items-center gap-1 rounded-xl px-2.5 py-1 text-xs font-extrabold text-white shadow-2xs ${
+                                                isBakery ? 'bg-indigo-600' : 'bg-orange-500'
+                                              }`}
+                                            >
+                                              {isBakery ? '🍞 ขนมปัง / ชิ้น' : '🍟 ของทอด (กล่อง)'}
                                             </span>
                                           ) : (
                                             <button
@@ -1745,6 +1791,195 @@ export function SimpleModeView({
               </div>
             )}
 
+            {/* CARD 1 (PRIMARY HERO): Promo Advisor (Minimum Order Discount — Best Profit for Drink/Fried/Toast Shops) */}
+            <section className="space-y-4 rounded-2xl border-2 border-emerald-300 bg-white p-5 shadow-xs">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div>
+                  <h2 className="text-base font-extrabold text-slate-900 sm:text-lg">
+                    🏷️ แนะนำโปรส่วนลดสำหรับ {activePlatform.name} (คุ้มกว่ายิงแอด 31 บ.!)
+                  </h2>
+                  <p className="mt-0.5 text-xs text-slate-600">
+                    ตั้งส่วนลดแบบมี <strong>ยอดสั่งซื้อขั้นต่ำ + เพดานส่วนลดสูงสุด</strong> เพื่อติดป้ายโปรแดงดึงคลิกโดยไม่ขาดทุน
+                  </p>
+                </div>
+                <span className="rounded-full bg-emerald-100 px-3 py-1 text-xs font-extrabold text-emerald-800">
+                  หัก {activePlatform.shortName} {effectiveGpPctText}%
+                </span>
+              </div>
+
+              {/* 3 One-Click Recommended Promo Presets */}
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPromoMode('percent');
+                    setPromoDiscountVal(10);
+                    setPromoMaxBaht(15);
+                    setPromoMinOrder(90);
+                  }}
+                  className={`rounded-xl border-2 p-3 text-left transition ${
+                    promoMode === 'percent' && promoDiscountVal === 10 && promoMinOrder === 90
+                      ? 'border-emerald-600 bg-emerald-50 text-emerald-950 shadow-xs'
+                      : 'border-slate-200 bg-slate-50 text-slate-800 hover:bg-slate-100'
+                  }`}
+                >
+                  <div className="text-xs font-extrabold text-emerald-800">⭐ กำไรดีสุด (แนะนำ!)</div>
+                  <div className="mt-0.5 text-sm font-black">ลด 10% · สูงสุด ฿15</div>
+                  <div className="text-[11px] text-slate-600">ขั้นต่ำ ฿90 (2 อย่างขึ้นไป)</div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPromoMode('percent');
+                    setPromoDiscountVal(15);
+                    setPromoMaxBaht(20);
+                    setPromoMinOrder(120);
+                  }}
+                  className={`rounded-xl border-2 p-3 text-left transition ${
+                    promoMode === 'percent' && promoDiscountVal === 15 && promoMinOrder === 120
+                      ? 'border-amber-500 bg-amber-50 text-amber-950 shadow-xs'
+                      : 'border-slate-200 bg-slate-50 text-slate-800 hover:bg-slate-100'
+                  }`}
+                >
+                  <div className="text-xs font-extrabold text-amber-800">🔥 ป้ายลดแรง (บิลใหญ่)</div>
+                  <div className="mt-0.5 text-sm font-black">ลด 15% · สูงสุด ฿20</div>
+                  <div className="text-[11px] text-slate-600">ขั้นต่ำ ฿120 (3 อย่างขึ้นไป)</div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPromoMode('baht');
+                    setPromoDiscountVal(15);
+                    setPromoMaxBaht(15);
+                    setPromoMinOrder(100);
+                  }}
+                  className={`rounded-xl border-2 p-3 text-left transition ${
+                    promoMode === 'baht' && promoDiscountVal === 15 && promoMinOrder === 100
+                      ? 'border-indigo-600 bg-indigo-50 text-indigo-950 shadow-xs'
+                      : 'border-slate-200 bg-slate-50 text-slate-800 hover:bg-slate-100'
+                  }`}
+                >
+                  <div className="text-xs font-extrabold text-indigo-800">🎁 ลดเป็นบาท (เข้าใจง่าย)</div>
+                  <div className="mt-0.5 text-sm font-black">ลด ฿15 ทันที</div>
+                  <div className="text-[11px] text-slate-600">ขั้นต่ำ ฿100</div>
+                </button>
+              </div>
+
+              {/* Editable Promo Parameters */}
+              <div className="grid grid-cols-3 gap-2.5 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs tabular-nums">
+                <label>
+                  <span className="font-bold text-slate-600">
+                    ส่วนลด ({promoMode === 'percent' ? '%' : 'บาท'})
+                  </span>
+                  <div className="mt-1 flex gap-1">
+                    <input
+                      type="number"
+                      min={0}
+                      value={promoDiscountVal === 0 ? '' : promoDiscountVal}
+                      onChange={(e) =>
+                        setPromoDiscountVal(e.target.value === '' ? 0 : Math.max(0, Number(e.target.value) || 0))
+                      }
+                      className="w-full min-w-0 rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-center text-sm font-extrabold text-slate-900"
+                    />
+                    <select
+                      value={promoMode}
+                      onChange={(e) => setPromoMode(e.target.value as 'percent' | 'baht')}
+                      className="rounded-lg border border-slate-300 bg-white px-1.5 py-1.5 text-xs font-bold"
+                    >
+                      <option value="percent">%</option>
+                      <option value="baht">฿</option>
+                    </select>
+                  </div>
+                </label>
+                <label>
+                  <span className="font-bold text-slate-600">ลดสูงสุด (บ.)</span>
+                  <input
+                    type="number"
+                    min={0}
+                    disabled={promoMode === 'baht'}
+                    value={promoMode === 'baht' ? promoDiscountVal : promoMaxBaht === 0 ? '' : promoMaxBaht}
+                    onChange={(e) =>
+                      setPromoMaxBaht(e.target.value === '' ? 0 : Math.max(0, Number(e.target.value) || 0))
+                    }
+                    className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-center text-sm font-extrabold text-slate-900 disabled:bg-slate-100"
+                  />
+                </label>
+                <label>
+                  <span className="font-bold text-slate-600">ขั้นต่ำ (บ.)</span>
+                  <input
+                    type="number"
+                    min={0}
+                    step={10}
+                    value={promoMinOrder === 0 ? '' : promoMinOrder}
+                    onChange={(e) =>
+                      setPromoMinOrder(e.target.value === '' ? 0 : Math.max(0, Number(e.target.value) || 0))
+                    }
+                    className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-center text-sm font-extrabold text-slate-900"
+                  />
+                </label>
+              </div>
+
+              {/* Instant Live Profit Preview for 2-item and 3-item Orders */}
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 tabular-nums">
+                {[
+                  { label: `บิล ${adPlan.promoBill2.items} อย่าง (~${adPlan.promoBill2.bill} บ.)`, data: adPlan.promoBill2 },
+                  { label: `บิล ${adPlan.promoBill3.items} อย่าง (~${adPlan.promoBill3.bill} บ.)`, data: adPlan.promoBill3 },
+                ].map((box) => (
+                  <div
+                    key={box.label}
+                    className={`rounded-2xl border-2 p-4 ${
+                      box.data.isLoss
+                        ? 'border-rose-300 bg-rose-50 text-rose-950'
+                        : 'border-emerald-300 bg-emerald-50 text-emerald-950'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between text-xs font-bold">
+                      <span>{box.label}</span>
+                      <span className="rounded-md bg-white/80 px-2 py-0.5 text-amber-800">
+                        ลดให้ลูกค้า -{box.data.appliedDisc.toFixed(1)} บ.
+                      </span>
+                    </div>
+                    <div
+                      className={`mt-1 text-3xl font-black ${
+                        box.data.isLoss ? 'text-rose-700' : 'text-emerald-700'
+                      }`}
+                    >
+                      {box.data.netProfit >= 0 ? '+' : ''}
+                      {box.data.netProfit.toFixed(2)} บ./บิล
+                    </div>
+                    <div className="mt-1 text-[11px] opacity-80">
+                      รับสุทธิ {box.data.netReceive.toFixed(2)} บ. · ต้นทุนรวม {box.data.totalCost.toFixed(2)} บ.
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </section>
+
+            {/* COLLAPSIBLE ADS COMPARISON (Collapsed by default since Grab 31฿/order isn't worth it for drinks) */}
+            <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
+              <button
+                type="button"
+                onClick={() => setShowAdsSimulator((v) => !v)}
+                className="flex w-full items-center justify-between gap-2 text-left text-sm font-extrabold text-slate-800"
+              >
+                <span>
+                  📣 เทียบตัวเลขการยิงแอดบน {activePlatform.name}{' '}
+                  <span className="text-xs font-semibold text-amber-700">
+                    ({activePlatform.id === 'grab' ? 'Grab ขั้นต่ำ 31 บ./บิล — ไม่แนะนำ' : 'กดเปิดเพื่อคำนวณ'})
+                  </span>
+                </span>
+                {showAdsSimulator ? (
+                  <ChevronUp className="h-4 w-4 shrink-0 text-slate-500" />
+                ) : (
+                  <ChevronDown className="h-4 w-4 shrink-0 text-slate-500" />
+                )}
+              </button>
+            </div>
+
+            {showAdsSimulator && (
+              <>
             {/* CARD 0: Platform Rules & Real Warning (Grab / LINE MAN / ShopeeFood) */}
             <section
               className={`rounded-2xl border-2 p-4 sm:p-5 ${activePlatform.softBadgeClass}`}
@@ -2389,6 +2624,8 @@ export function SimpleModeView({
                 })}
               </div>
             </section>
+              </>
+            )}
 
             {/* CARD 2B: Easy Mode Combo Builder (Drink + Fried / 2-Cup Set) */}
             {easyComboResult && (
