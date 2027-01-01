@@ -35,6 +35,7 @@ import {
   DELIVERY_PLATFORMS,
   getPlatformInfo,
 } from '../data/platforms';
+import { getMenuImageUrl } from '../data/menuImages';
 import {
   getEffectiveGpRate,
   getIngredientUnitCost,
@@ -130,6 +131,7 @@ export function SimpleModeView({
   const [selectedCategory, setSelectedCategory] = useState<MenuCategory | 'all'>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [openRecipeId, setOpenRecipeId] = useState<string | null>(null);
+  const [previewImage, setPreviewImage] = useState<{ src: string; name: string } | null>(null);
 
   // Simple Tab 3 ("ยิงแอด Grab") state — flexible budget & per-order payment calibrated to @aezs.tk
   const [adBudgetCap, setAdBudgetCap] = useState<number>(300);
@@ -992,13 +994,14 @@ export function SimpleModeView({
                       </span>
                     </div>
 
-                    {/* VIEW A: BARISTA BREWING CARDS (HUGE CUP SIZE + RECIPES, ZERO MONEY CLUTTER) */}
+                    {/* VIEW A: BARISTA BREWING CARDS (HUGE CUP SIZE + MENU PHOTO + RECIPES, ZERO MONEY CLUTTER) */}
                     {catalogView === 'barista' ? (
                       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
                         {group.items.map((m) => {
                           const cupSize = m.menu.cupSize ?? '20oz';
                           const cupStyle = CUP_SIZE_STYLES[cupSize];
                           const isFried = m.menu.category === 'fried';
+                          const menuImg = getMenuImageUrl(m.menu);
                           return (
                             <div
                               key={`bar-${m.menu.id}`}
@@ -1017,6 +1020,28 @@ export function SimpleModeView({
                                   {isFried ? '🍟 ของทอด' : `🥤 แก้ว ${cupStyle.label}`}
                                 </span>
                               </div>
+
+                              {/* Reference Drink Photo for Barista */}
+                              {menuImg && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setPreviewImage({ src: menuImg, name: m.menu.name })
+                                  }
+                                  className="group relative block w-full overflow-hidden border-b border-slate-100 bg-slate-100 text-left focus:outline-none"
+                                  title="แตะเพื่อดูรูปใหญ่"
+                                >
+                                  <img
+                                    src={menuImg}
+                                    alt={m.menu.name}
+                                    loading="lazy"
+                                    className="h-44 w-full object-cover transition duration-300 group-hover:scale-105"
+                                  />
+                                  <span className="absolute right-2.5 bottom-2.5 rounded-full bg-slate-900/65 px-2.5 py-0.5 text-[11px] font-semibold text-white backdrop-blur-xs">
+                                    🔍 แตะดูรูปใหญ่
+                                  </span>
+                                </button>
+                              )}
 
                               {/* Big Readable Recipe List */}
                               <div className="space-y-3 p-4">
@@ -1079,6 +1104,9 @@ export function SimpleModeView({
                             m.menu.platformPrices?.[activePlatform.id] !== undefined &&
                             m.menu.platformPrices[activePlatform.id] !== m.menu.sellingPrice;
                           const grabCut = shownPrice * effectiveGpRate;
+                          const gpBaseCut = shownPrice * (settings.gpPercent / 100);
+                          const gpVatCut = gpBaseCut * (settings.vatOnGpPercent / 100);
+                          const menuImg = getMenuImageUrl(m.menu);
                           const shownCost = hiddenCosts.includeHiddenCosts
                             ? m.realTotalCost
                             : m.baselineTotalCost;
@@ -1106,25 +1134,46 @@ export function SimpleModeView({
                                         : 'border-amber-200/80 bg-amber-50/90'
                                   }`}
                                 >
-                                  {isReadOnly ? (
-                                    <h3 className="text-xl font-black leading-snug tracking-tight text-slate-950 sm:text-2xl">
-                                      {m.menu.name}
-                                    </h3>
-                                  ) : (
-                                    <div className="flex items-center gap-1.5">
-                                      <input
-                                        type="text"
-                                        value={m.menu.name}
-                                        onChange={(e) =>
-                                          onUpdateMenu(m.menu.id, { name: e.target.value })
+                                  <div className="flex items-center gap-3">
+                                    {menuImg && (
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          setPreviewImage({ src: menuImg, name: m.menu.name })
                                         }
-                                        aria-label={`แก้ไขชื่อเมนู ${m.menu.name}`}
-                                        title="คลิกเพื่อแก้ไขชื่อเมนู"
-                                        className="w-full min-w-0 flex-1 rounded-lg border border-transparent bg-transparent px-1 py-0.5 text-xl font-black leading-snug tracking-tight text-slate-950 transition hover:border-slate-300/80 hover:bg-white/60 focus:border-emerald-500 focus:bg-white focus:px-2 focus:outline-none sm:text-2xl"
-                                      />
-                                      <Pencil className="h-4 w-4 shrink-0 text-slate-400" />
+                                        className="shrink-0 overflow-hidden rounded-xl border border-white/80 bg-white shadow-xs transition hover:scale-105 focus:outline-none"
+                                        title={`ดูรูป ${m.menu.name}`}
+                                      >
+                                        <img
+                                          src={menuImg}
+                                          alt={m.menu.name}
+                                          loading="lazy"
+                                          className="h-14 w-14 object-cover"
+                                        />
+                                      </button>
+                                    )}
+                                    <div className="min-w-0 flex-1">
+                                      {isReadOnly ? (
+                                        <h3 className="text-xl font-black leading-snug tracking-tight text-slate-950 sm:text-2xl">
+                                          {m.menu.name}
+                                        </h3>
+                                      ) : (
+                                        <div className="flex items-center gap-1.5">
+                                          <input
+                                            type="text"
+                                            value={m.menu.name}
+                                            onChange={(e) =>
+                                              onUpdateMenu(m.menu.id, { name: e.target.value })
+                                            }
+                                            aria-label={`แก้ไขชื่อเมนู ${m.menu.name}`}
+                                            title="คลิกเพื่อแก้ไขชื่อเมนู"
+                                            className="w-full min-w-0 flex-1 rounded-lg border border-transparent bg-transparent px-1 py-0.5 text-xl font-black leading-snug tracking-tight text-slate-950 transition hover:border-slate-300/80 hover:bg-white/60 focus:border-emerald-500 focus:bg-white focus:px-2 focus:outline-none sm:text-2xl"
+                                          />
+                                          <Pencil className="h-4 w-4 shrink-0 text-slate-400" />
+                                        </div>
+                                      )}
                                     </div>
-                                  )}
+                                  </div>
                                   <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
                                     <div className="flex flex-wrap items-center gap-1.5">
                                       {isReadOnly ? (
@@ -1291,10 +1340,17 @@ export function SimpleModeView({
                                     {shownProfit >= 0 ? '+' : ''}
                                     {shownProfit.toFixed(2)} บ.
                                   </div>
-                                  <div className="mt-1.5 text-xs opacity-75">
-                                    {activePlatform.shortName} หัก {grabCut.toFixed(2)} บ. ({effectiveGpPctText}%) ·{' '}
-                                    {isFried ? 'ต้นทุน+กล่อง' : 'ต้นทุน+แก้ว'}{' '}
-                                    {shownCost.toFixed(2)} บ.
+                                  <div className="mt-1.5 space-y-0.5 text-xs opacity-85">
+                                    <div>
+                                      {activePlatform.shortName} หักรวม{' '}
+                                      <strong>{grabCut.toFixed(2)} บ.</strong> ({effectiveGpPctText}
+                                      %) · {isFried ? 'ต้นทุน+กล่อง' : 'ต้นทุน+แก้ว'}{' '}
+                                      {shownCost.toFixed(2)} บ.
+                                    </div>
+                                    <div className="text-[11px] opacity-80">
+                                      (ค่าคอม GP {settings.gpPercent}% = {gpBaseCut.toFixed(2)} บ. +
+                                      VAT {settings.vatOnGpPercent}% = {gpVatCut.toFixed(2)} บ.)
+                                    </div>
                                   </div>
                                 </div>
                                 </div>
@@ -1326,6 +1382,22 @@ export function SimpleModeView({
                                 {/* Simple Plain-Thai Recipe Drawer */}
                                 {isOpen && (
                                   <div className="mt-3 space-y-2.5 border-t border-slate-200 pt-3 text-sm">
+                                    {menuImg && (
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          setPreviewImage({ src: menuImg, name: m.menu.name })
+                                        }
+                                        className="block w-full overflow-hidden rounded-xl border border-slate-200 bg-slate-100"
+                                      >
+                                        <img
+                                          src={menuImg}
+                                          alt={m.menu.name}
+                                          loading="lazy"
+                                          className="h-40 w-full object-cover"
+                                        />
+                                      </button>
+                                    )}
                                     {m.menu.brewSteps && (
                                       <p className="rounded-lg bg-amber-50/70 p-2.5 text-xs text-amber-950">
                                         <strong>{isFried ? 'วิธีทำ:' : 'วิธีชง:'}</strong> {m.menu.brewSteps}
@@ -2836,6 +2908,39 @@ export function SimpleModeView({
           </div>
         )}
       </main>
+
+      {/* Fullscreen Menu Photo Lightbox */}
+      {previewImage && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={`รูปเมนู ${previewImage.name}`}
+          onClick={() => setPreviewImage(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-4 backdrop-blur-xs"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="relative w-full max-w-md overflow-hidden rounded-3xl bg-white shadow-2xl"
+          >
+            <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
+              <h3 className="text-lg font-extrabold text-slate-900">{previewImage.name}</h3>
+              <button
+                type="button"
+                onClick={() => setPreviewImage(null)}
+                aria-label="ปิดรูป"
+                className="flex h-8 w-8 items-center justify-center rounded-full bg-slate-100 text-slate-600 hover:bg-slate-200"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <img
+              src={previewImage.src}
+              alt={previewImage.name}
+              className="max-h-[75vh] w-full bg-slate-50 object-contain"
+            />
+          </div>
+        </div>
+      )}
     </div>
   );
 }
