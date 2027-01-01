@@ -1610,9 +1610,15 @@ export function SimpleModeView({
 
             {/* Section 1: Cups, Lids, Ice */}
             <section className="space-y-3">
-              <h2 className="text-base font-bold text-slate-900">
-                1. แก้ว ฝา หลอด ถุง และน้ำแข็ง
-              </h2>
+              <div>
+                <h2 className="text-base font-bold text-slate-900">
+                  1. แก้ว ฝา ฟิล์มซีล หลอด ถุง และน้ำแข็ง
+                </h2>
+                <p className="mt-0.5 text-xs text-slate-500">
+                  ติ๊กช่องหน้าชื่อเพื่อเลือกของที่ใช้งานจริง (เช่น ติ๊กใช้ <strong>ฝาแก้ว</strong> หรือ{' '}
+                  <strong>ฟิล์มซีลฝาแก้ว</strong> อย่างใดอย่างหนึ่ง หรือติ๊กทั้งคู่ถ้าใช้ร่วมกัน)
+                </p>
+              </div>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 {packaging
                   .filter((pkg) => !isReadOnly || pkg.active)

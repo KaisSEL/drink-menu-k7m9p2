@@ -54,7 +54,13 @@ export const MAKRO_PACKAGING_OVERRIDES: Record<
     packPrice: 59,
     packQty: 100,
     isEstimated: false,
-    note: 'ฝาโดม PET aro ปาก 95/98 (59 บ./100 ชิ้น = 0.59 บ. · ฟิล์มซีล ~0.15 บ.)',
+    note: 'ฝาโดม PET aro ปาก 95/98 (59 บ./100 ชิ้น = 0.59 บ./แก้ว)',
+  },
+  seal_film: {
+    packPrice: 250,
+    packQty: 2000,
+    isEstimated: false,
+    note: 'ฟิล์มซีลปากแก้วม้วนใหญ่ (~250 บ./2,000 ดวง = 0.13 บ./แก้ว)',
   },
   straw: {
     packPrice: 25,

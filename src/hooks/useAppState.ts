@@ -118,8 +118,13 @@ function normalizeParsedState(parsed: Partial<AppState> | null | undefined): App
     Array.isArray(parsed.packaging) && parsed.packaging.length > 0
       ? parsed.packaging.map((p) => {
           const def = defaultPkgById.get(p.id);
+          const migratedName =
+            p.id === 'lid_or_film' && p.name === 'ฝาแก้ว / ฟิล์มซีลปากแก้ว'
+              ? 'ฝาแก้ว'
+              : p.name;
           return {
             ...p,
+            name: migratedName,
             appliesTo:
               p.appliesTo ??
               def?.appliesTo ??
@@ -129,6 +134,21 @@ function normalizeParsedState(parsed: Partial<AppState> | null | undefined): App
       : DEFAULT_APP_STATE.packaging;
 
   let packaging = [...parsedPackaging];
+  if (!packaging.some((p) => p.id === 'seal_film')) {
+    const defSealFilm = defaultPkgById.get('seal_film');
+    if (defSealFilm) {
+      const lidIdx = packaging.findIndex((p) => p.id === 'lid_or_film');
+      if (lidIdx >= 0) {
+        packaging = [
+          ...packaging.slice(0, lidIdx + 1),
+          defSealFilm,
+          ...packaging.slice(lidIdx + 1),
+        ];
+      } else {
+        packaging = [...packaging, defSealFilm];
+      }
+    }
+  }
   for (const requiredId of ['cup_16oz', 'ice_16oz', 'zip_ice_bag']) {
     if (!packaging.some((p) => p.id === requiredId)) {
       const def = defaultPkgById.get(requiredId);
