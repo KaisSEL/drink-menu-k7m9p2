@@ -274,28 +274,28 @@ export function SimpleModeView({
 
   const renderPackagingCard = (pkg: PackagingItem, info: CatalogItemClassification) => {
     const rawUnitCost = pkg.packQty > 0 ? Math.max(0, pkg.packPrice) / pkg.packQty : 0;
-    const sharedLabels = info.groups.map((g) => PURCHASE_GROUP_BADGES[g].label).join(' + ');
+    const sharedLabels = info.groups.map((g) => PURCHASE_GROUP_BADGES[g].label).join(' · ');
     return (
       <div
         key={pkg.id}
-        className={`rounded-2xl border border-slate-200 bg-white p-4 shadow-xs transition ${
-          pkg.active ? '' : 'opacity-55'
+        className={`rounded-2xl border border-slate-200 bg-white p-4 shadow-xs transition sm:p-5 ${
+          pkg.active ? '' : 'opacity-60'
         }`}
       >
-        <div className="flex items-start justify-between gap-2">
-          <div className="flex min-w-0 flex-1 items-start gap-2">
+        <div className="flex flex-wrap items-start justify-between gap-2.5">
+          <div className="flex min-w-0 flex-1 items-start gap-2.5">
             {!isReadOnly && (
               <input
                 type="checkbox"
                 checked={pkg.active}
                 onChange={(e) => onUpdatePackaging(pkg.id, { active: e.target.checked })}
                 aria-label={`เปิดใช้งาน ${pkg.name}`}
-                className="mt-1 h-4 w-4 shrink-0 cursor-pointer accent-emerald-600"
+                className="mt-1.5 h-4 w-4 shrink-0 cursor-pointer accent-emerald-600"
               />
             )}
             <div className="min-w-0 flex-1">
               {isReadOnly ? (
-                <div className="text-base font-bold text-slate-900">{pkg.name}</div>
+                <div className="text-lg font-extrabold leading-snug text-slate-950">{pkg.name}</div>
               ) : (
                 <input
                   type="text"
@@ -303,65 +303,58 @@ export function SimpleModeView({
                   onChange={(e) => onUpdatePackaging(pkg.id, { name: e.target.value })}
                   aria-label={`แก้ไขชื่อ ${pkg.name}`}
                   title="คลิกเพื่อแก้ไขชื่อรายการ"
-                  className="w-full min-w-0 rounded-lg border border-transparent bg-transparent px-1 py-0.5 text-base font-bold text-slate-900 transition hover:border-slate-300 hover:bg-slate-50 focus:border-emerald-500 focus:bg-white focus:px-2 focus:outline-none"
+                  className="w-full min-w-0 rounded-lg border border-transparent bg-transparent px-1 py-0.5 text-lg font-extrabold leading-snug text-slate-950 transition hover:border-slate-300 hover:bg-slate-50 focus:border-emerald-500 focus:bg-white focus:px-2 focus:outline-none"
                 />
               )}
-              <div className="mt-1 flex flex-wrap items-center gap-1.5">
+              <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                {pkg.isEstimated ? (
+                  <span className="rounded-md bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-900">
+                    ~ ค่าประมาณ
+                  </span>
+                ) : (
+                  <span className="text-xs font-bold text-emerald-700">✓ บิลจริง</span>
+                )}
                 <span
-                  className={`rounded-md px-1.5 py-0.5 text-[10px] font-bold ${
-                    pkg.isEstimated
-                      ? 'bg-amber-100 text-amber-800'
-                      : 'bg-emerald-100 text-emerald-800'
-                  }`}
-                >
-                  {pkg.isEstimated ? '~ ค่าประมาณ' : '✓ บิลจริง'}
-                </span>
-                <span
-                  className={`rounded-md px-1.5 py-0.5 text-[10px] font-bold ${
-                    pkg.appliesTo === 'fried'
-                      ? 'bg-orange-100 text-orange-800'
+                  className={`rounded-md px-2 py-0.5 text-xs font-bold ${
+                    info.isShared
+                      ? 'bg-teal-50 text-teal-800 ring-1 ring-teal-200/80'
                       : pkg.appliesTo === '16oz'
-                        ? 'bg-sky-100 text-sky-800'
+                        ? 'bg-sky-100 text-sky-900'
                         : pkg.appliesTo === '20oz'
-                          ? 'bg-emerald-100 text-emerald-800'
-                          : 'bg-slate-100 text-slate-600'
+                          ? 'bg-emerald-100 text-emerald-900'
+                          : 'bg-slate-100 text-slate-700'
                   }`}
                 >
-                  {pkg.appliesTo === 'fried'
-                    ? 'กล่องอาหาร'
+                  {info.isShared
+                    ? `♻️ ใช้ร่วม: ${sharedLabels}`
                     : pkg.appliesTo === '16oz'
                       ? 'เฉพาะ 16 oz'
                       : pkg.appliesTo === '20oz'
                         ? 'เฉพาะ 20 oz'
                         : 'ใช้ทุกขนาดน้ำ'}
                 </span>
-                {info.isShared && (
-                  <span className="rounded-md bg-teal-50 px-1.5 py-0.5 text-[10px] font-bold text-teal-800 ring-1 ring-teal-200/70">
-                    ♻️ ใช้ร่วม: {sharedLabels}
-                  </span>
-                )}
               </div>
             </div>
           </div>
           <span
-            className={`shrink-0 rounded-lg px-2.5 py-1 text-sm font-bold tabular-nums ${
-              pkg.active ? 'bg-emerald-50 text-emerald-800' : 'bg-slate-100 text-slate-500'
+            className={`shrink-0 rounded-xl px-3 py-1.5 text-sm font-black shadow-2xs tabular-nums sm:text-base ${
+              pkg.active ? 'bg-emerald-600 text-white' : 'bg-slate-200 text-slate-600'
             }`}
           >
             ตก{pkg.unitLabel}ละ {rawUnitCost.toFixed(2)} บ.
-            {!pkg.active && <span className="ml-1 text-[10px] font-semibold">(ปิดอยู่)</span>}
+            {!pkg.active && <span className="ml-1 text-xs font-bold">(ปิดอยู่)</span>}
           </span>
         </div>
 
         {isReadOnly ? (
-          <div className="mt-2.5 text-sm text-slate-600 tabular-nums">
-            ซื้อแพ็กละ <strong className="text-slate-900">{pkg.packPrice} บ.</strong> / ได้{' '}
-            <strong className="text-slate-900">{pkg.packQty}</strong> {pkg.unitLabel}
+          <div className="mt-3 text-sm font-medium text-slate-700 tabular-nums">
+            ซื้อแพ็กละ <strong className="text-base font-black text-slate-950">{pkg.packPrice} บ.</strong> / ได้{' '}
+            <strong className="text-base font-black text-slate-950">{pkg.packQty}</strong> {pkg.unitLabel}
           </div>
         ) : (
-          <div className="mt-3 grid grid-cols-2 gap-3 text-xs">
+          <div className="mt-3.5 grid grid-cols-2 gap-3">
             <label>
-              <span className="font-medium text-slate-500">ซื้อมาแพ็กละ (บาท)</span>
+              <span className="text-xs font-bold text-slate-600">ซื้อมาแพ็กละ (บาท)</span>
               <input
                 type="number"
                 min={0}
@@ -373,11 +366,11 @@ export function SimpleModeView({
                     isEstimated: false,
                   })
                 }
-                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-right text-base font-bold tabular-nums"
+                className="mt-1 w-full rounded-xl border border-slate-300 bg-slate-50/50 px-3 py-2 text-right text-xl font-black text-slate-950 tabular-nums focus:border-emerald-500 focus:bg-white focus:outline-none"
               />
             </label>
             <label>
-              <span className="font-medium text-slate-500">ได้กี่{pkg.unitLabel}</span>
+              <span className="text-xs font-bold text-slate-600">ได้กี่{pkg.unitLabel}</span>
               <input
                 type="number"
                 min={1}
@@ -387,12 +380,12 @@ export function SimpleModeView({
                     packQty: Math.max(1, Number(e.target.value) || 1),
                   })
                 }
-                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-right text-base font-bold tabular-nums"
+                className="mt-1 w-full rounded-xl border border-slate-300 bg-slate-50/50 px-3 py-2 text-right text-xl font-black text-slate-950 tabular-nums focus:border-emerald-500 focus:bg-white focus:outline-none"
               />
             </label>
           </div>
         )}
-        {pkg.note && <p className="mt-2 text-[11px] leading-relaxed text-slate-500">{pkg.note}</p>}
+        {pkg.note && <p className="mt-2.5 text-xs leading-relaxed text-slate-600">{pkg.note}</p>}
       </div>
     );
   };
@@ -408,17 +401,17 @@ export function SimpleModeView({
         : ing.packUnit === 'g'
           ? 'กรัม'
           : 'มล.';
-    const sharedLabels = info.groups.map((g) => PURCHASE_GROUP_BADGES[g].label).join(' + ');
+    const sharedLabels = info.groups.map((g) => PURCHASE_GROUP_BADGES[g].label).join(' · ');
 
     return (
       <div
         key={ing.id}
-        className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs"
+        className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs sm:p-5"
       >
-        <div className="flex items-start justify-between gap-2">
+        <div className="flex flex-wrap items-start justify-between gap-2.5">
           <div className="min-w-0 flex-1">
             {isReadOnly ? (
-              <div className="text-base font-bold text-slate-900">{ing.name}</div>
+              <div className="text-lg font-extrabold leading-snug text-slate-950">{ing.name}</div>
             ) : (
               <input
                 type="text"
@@ -426,28 +419,26 @@ export function SimpleModeView({
                 onChange={(e) => onUpdateIngredient(ing.id, { name: e.target.value })}
                 aria-label={`แก้ไขชื่อวัตถุดิบ ${ing.name}`}
                 title="คลิกเพื่อแก้ไขชื่อวัตถุดิบ"
-                className="w-full min-w-0 rounded-lg border border-transparent bg-transparent px-1 py-0.5 text-base font-bold text-slate-900 transition hover:border-slate-300 hover:bg-slate-50 focus:border-emerald-500 focus:bg-white focus:px-2 focus:outline-none"
+                className="w-full min-w-0 rounded-lg border border-transparent bg-transparent px-1 py-0.5 text-lg font-extrabold leading-snug text-slate-950 transition hover:border-slate-300 hover:bg-slate-50 focus:border-emerald-500 focus:bg-white focus:px-2 focus:outline-none"
               />
             )}
-            <div className="mt-1 flex flex-wrap items-center gap-1.5">
-              <span
-                className={`rounded-md px-1.5 py-0.5 text-[10px] font-bold ${
-                  ing.isEstimated
-                    ? 'bg-amber-100 text-amber-800'
-                    : 'bg-emerald-100 text-emerald-800'
-                }`}
-              >
-                {ing.isEstimated ? '~ ค่าประมาณ' : '✓ บิลจริง'}
-              </span>
+            <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+              {ing.isEstimated ? (
+                <span className="rounded-md bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-900">
+                  ~ ค่าประมาณ
+                </span>
+              ) : (
+                <span className="text-xs font-bold text-emerald-700">✓ บิลจริง</span>
+              )}
               {info.isShared ? (
-                <span className="rounded-md bg-teal-50 px-1.5 py-0.5 text-[10px] font-bold text-teal-800 ring-1 ring-teal-200/70">
+                <span className="rounded-md bg-teal-50 px-2 py-0.5 text-xs font-bold text-teal-800 ring-1 ring-teal-200/80">
                   ♻️ ใช้ร่วม: {sharedLabels}
                 </span>
               ) : (
                 info.groups.map((g) => (
                   <span
                     key={`${ing.id}-g-${g}`}
-                    className={`rounded-md px-1.5 py-0.5 text-[10px] font-bold ${PURCHASE_GROUP_BADGES[g].badgeClass}`}
+                    className={`rounded-md px-2 py-0.5 text-xs font-bold ${PURCHASE_GROUP_BADGES[g].badgeClass}`}
                   >
                     {PURCHASE_GROUP_BADGES[g].emoji} {PURCHASE_GROUP_BADGES[g].label}
                   </span>
@@ -455,17 +446,17 @@ export function SimpleModeView({
               )}
             </div>
           </div>
-          <span className="shrink-0 rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-700 tabular-nums">
+          <span className="shrink-0 rounded-xl bg-slate-900 px-3 py-1.5 text-sm font-black text-white shadow-2xs tabular-nums sm:text-base">
             {formatIngredientQuickUnitCost(ing, unitInfo)}
           </span>
         </div>
 
         {!isReadOnly && isDreamy && (
-          <div className="mt-2.5 flex flex-wrap gap-1.5 text-xs">
+          <div className="mt-3 flex flex-wrap gap-1.5 text-xs">
             <button
               type="button"
               onClick={() => onUpdateIngredient('dreamy', { packSize: 400 })}
-              className={`rounded-xl px-2.5 py-1 font-bold ${
+              className={`rounded-xl px-3 py-1.5 font-bold ${
                 ing.packSize === 400 ? 'bg-amber-600 text-white' : 'bg-amber-50 text-amber-900'
               }`}
             >
@@ -476,7 +467,7 @@ export function SimpleModeView({
               onClick={() =>
                 onUpdateIngredient('dreamy', { packSize: 1000, isEstimated: false })
               }
-              className={`rounded-xl px-2.5 py-1 font-bold ${
+              className={`rounded-xl px-3 py-1.5 font-bold ${
                 ing.packSize === 1000 ? 'bg-emerald-600 text-white' : 'bg-emerald-50 text-emerald-900'
               }`}
             >
@@ -491,7 +482,7 @@ export function SimpleModeView({
                   isEstimated: false,
                 })
               }
-              className={`rounded-xl px-2.5 py-1 font-bold ${
+              className={`rounded-xl px-3 py-1.5 font-bold ${
                 ing.packSize === 1350 ? 'bg-emerald-600 text-white' : 'bg-emerald-50 text-emerald-900'
               }`}
             >
@@ -501,14 +492,14 @@ export function SimpleModeView({
         )}
 
         {isReadOnly ? (
-          <div className="mt-2.5 text-sm text-slate-600 tabular-nums">
-            ซื้อมา <strong className="text-slate-900">{ing.packPrice} บ.</strong> / ขนาด{' '}
-            <strong className="text-slate-900">{ing.packSize}</strong> {unitLabel}
+          <div className="mt-3 text-sm font-medium text-slate-700 tabular-nums">
+            ซื้อมา <strong className="text-base font-black text-slate-950">{ing.packPrice} บ.</strong> / ขนาด{' '}
+            <strong className="text-base font-black text-slate-950">{ing.packSize}</strong> {unitLabel}
           </div>
         ) : (
-          <div className="mt-3 grid grid-cols-2 gap-3 text-xs">
+          <div className="mt-3.5 grid grid-cols-2 gap-3">
             <label>
-              <span className="font-medium text-slate-500">ซื้อมากี่บาท</span>
+              <span className="text-xs font-bold text-slate-600">ซื้อมากี่บาท</span>
               <input
                 type="number"
                 min={0}
@@ -520,11 +511,11 @@ export function SimpleModeView({
                     isEstimated: false,
                   })
                 }
-                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-right text-base font-bold tabular-nums"
+                className="mt-1 w-full rounded-xl border border-slate-300 bg-slate-50/50 px-3 py-2 text-right text-xl font-black text-slate-950 tabular-nums focus:border-emerald-500 focus:bg-white focus:outline-none"
               />
             </label>
             <label>
-              <span className="font-medium text-slate-500">ขนาด ({unitLabel})</span>
+              <span className="text-xs font-bold text-slate-600">ขนาด ({unitLabel})</span>
               <input
                 type="number"
                 min={1}
@@ -534,12 +525,12 @@ export function SimpleModeView({
                     packSize: Math.max(1, Number(e.target.value) || 1),
                   })
                 }
-                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-right text-base font-bold tabular-nums"
+                className="mt-1 w-full rounded-xl border border-slate-300 bg-slate-50/50 px-3 py-2 text-right text-xl font-black text-slate-950 tabular-nums focus:border-emerald-500 focus:bg-white focus:outline-none"
               />
             </label>
           </div>
         )}
-        {ing.note && <p className="mt-2 text-[11px] leading-relaxed text-slate-500">{ing.note}</p>}
+        {ing.note && <p className="mt-2.5 text-xs leading-relaxed text-slate-600">{ing.note}</p>}
       </div>
     );
   };
@@ -873,12 +864,13 @@ export function SimpleModeView({
               <Coffee className="h-5 w-5" />
             </div>
             <div>
-              <h1 className="text-base font-bold text-slate-900 sm:text-lg">
-                คิดเงินร้านน้ำ (แก้ว 16 &amp; 20 oz)
+              <h1 className="text-lg font-black tracking-tight text-slate-950 sm:text-xl">
+                คำนวณต้นทุนร้าน (น้ำ · ของทอด · ขนมปัง)
               </h1>
-              <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
+              <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-slate-600">
                 <span>
-                  ขายผ่าน {activePlatform.name} (หัก {effectiveGpPctText}%) · คิดกำไรเข้าใจง่ายใน 3 วิ
+                  ขายผ่าน <strong className="text-slate-900">{activePlatform.name}</strong> (หัก{' '}
+                  {effectiveGpPctText}%)
                 </span>
                 <span
                   className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-bold ${
@@ -986,24 +978,10 @@ export function SimpleModeView({
               </>
             )}
           </div>
-          {!isReadOnly && activePlatform.id === 'shopeefood' && (
-            <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-orange-200 bg-orange-50/80 px-3 py-2 text-xs">
-              <span className="font-semibold text-orange-950">
-                💡 ShopeeFood หัก GP 34.24% (แพงกว่า Grab ~1 บ./แก้ว) — ตั้งราคาแยกเฉพาะ ShopeeFood ได้เลยโดยไม่กระทบ Grab
-              </span>
-              <button
-                type="button"
-                onClick={() => handleBumpShopeeAll(3)}
-                className="shrink-0 rounded-lg bg-orange-500 px-3 py-1.5 font-extrabold text-white shadow-2xs hover:bg-orange-600"
-              >
-                + บวก ShopeeFood +3 บ. ทุกเมนู
-              </button>
-            </div>
-          )}
         </div>
       </header>
 
-      <main className="mx-auto max-w-5xl space-y-4 px-4 pt-4">
+      <main className="mx-auto max-w-5xl space-y-5 px-4 pt-5">
         {/* Offline / Error State Banner */}
         {cloudSyncStatus === 'offline' && (
           <div className="flex items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs font-semibold text-rose-900">
@@ -1019,10 +997,10 @@ export function SimpleModeView({
           <button
             type="button"
             onClick={() => setTab('menus')}
-            className={`flex flex-col items-center justify-center gap-1 rounded-xl px-2 py-3 text-xs font-bold transition sm:flex-row sm:gap-2 sm:text-base ${
+            className={`flex flex-col items-center justify-center gap-1 rounded-xl px-2 py-3 text-sm font-extrabold transition sm:flex-row sm:gap-2 sm:text-base ${
               tab === 'menus'
                 ? 'bg-emerald-600 text-white shadow-xs'
-                : 'text-slate-600 hover:bg-slate-100'
+                : 'text-slate-700 hover:bg-slate-100'
             }`}
           >
             <Coffee className="h-5 w-5" />
@@ -1032,10 +1010,10 @@ export function SimpleModeView({
           <button
             type="button"
             onClick={() => setTab('costs')}
-            className={`flex flex-col items-center justify-center gap-1 rounded-xl px-2 py-3 text-xs font-bold transition sm:flex-row sm:gap-2 sm:text-base ${
+            className={`flex flex-col items-center justify-center gap-1 rounded-xl px-2 py-3 text-sm font-extrabold transition sm:flex-row sm:gap-2 sm:text-base ${
               tab === 'costs'
                 ? 'bg-emerald-600 text-white shadow-xs'
-                : 'text-slate-600 hover:bg-slate-100'
+                : 'text-slate-700 hover:bg-slate-100'
             }`}
           >
             <ShoppingBag className="h-5 w-5" />
@@ -1045,10 +1023,10 @@ export function SimpleModeView({
           <button
             type="button"
             onClick={() => setTab('promo')}
-            className={`flex flex-col items-center justify-center gap-1 rounded-xl px-2 py-3 text-xs font-bold transition sm:flex-row sm:gap-2 sm:text-base ${
+            className={`flex flex-col items-center justify-center gap-1 rounded-xl px-2 py-3 text-sm font-extrabold transition sm:flex-row sm:gap-2 sm:text-base ${
               tab === 'promo'
                 ? 'bg-emerald-600 text-white shadow-xs'
-                : 'text-slate-600 hover:bg-slate-100'
+                : 'text-slate-700 hover:bg-slate-100'
             }`}
           >
             <Megaphone className="h-5 w-5" />
@@ -1056,75 +1034,80 @@ export function SimpleModeView({
           </button>
         </nav>
 
-        {/* 3-Platform Switcher: GrabFood / LINE MAN / ShopeeFood */}
-        <div className="rounded-2xl border border-slate-200 bg-white p-3 shadow-xs">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-xs font-extrabold text-slate-700">
-              🛵 เลือกแอปที่กำลังคิดราคา (สลับค่า GP+VAT ให้อัตโนมัติ):
-            </span>
-            <span className="text-[11px] font-semibold text-slate-500 tabular-nums">
-              หักจริง {effectiveGpPctText}% · ร้านรับสุทธิ {(netReceiveRate * 100).toFixed(2).replace(/\.00$/, '')}%
-            </span>
-          </div>
-          <div className="mt-2 grid grid-cols-3 gap-2 tabular-nums">
-            {DELIVERY_PLATFORM_ORDER.map((pid) => {
-              const p = DELIVERY_PLATFORMS[pid];
-              const isSelected = activePlatform.id === pid;
-              const comp = platformComparison.find((c) => c.platform.id === pid);
-              return (
-                <button
-                  key={pid}
-                  type="button"
-                  onClick={() =>
-                    onUpdateSettings({
-                      platform: pid,
-                      gpPercent: p.defaultGpPercent,
-                      vatOnGpPercent: p.defaultVatPercent,
-                    })
-                  }
-                  className={`rounded-xl border-2 px-2.5 py-2 text-left transition ${
-                    isSelected
-                      ? p.activeButtonClass
-                      : 'border-slate-200 bg-slate-50 text-slate-800 hover:bg-slate-100'
-                  }`}
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-1">
-                    <span className="text-xs font-extrabold sm:text-sm">{p.name}</span>
-                    <span
-                      className={`rounded-md px-1.5 py-0.5 text-[10px] font-bold ${
-                        isSelected ? 'bg-white/20 text-white' : 'bg-white text-slate-600'
-                      }`}
-                    >
-                      หัก {p.effectiveGpPct}%
-                    </span>
-                  </div>
-                  <div
-                    className={`mt-1 text-[11px] font-semibold ${
-                      isSelected ? 'text-white/90' : 'text-slate-500'
+        {/* 3-Platform Switcher: Only on Menus & Promo tabs (not needed on Tab 2 Purchase Costs) */}
+        {tab !== 'costs' && (
+          <div className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-extrabold text-slate-800 sm:text-sm">
+                🛵 เลือกแอปที่กำลังคิดราคา (สลับค่า GP+VAT ให้อัตโนมัติ)
+              </span>
+              <span className="text-xs font-bold text-slate-600 tabular-nums">
+                หักจริง {effectiveGpPctText}% · ร้านรับสุทธิ{' '}
+                {(netReceiveRate * 100).toFixed(2).replace(/\.00$/, '')}%
+              </span>
+            </div>
+            <div className="mt-2.5 grid grid-cols-3 gap-2 tabular-nums">
+              {DELIVERY_PLATFORM_ORDER.map((pid) => {
+                const p = DELIVERY_PLATFORMS[pid];
+                const isSelected = activePlatform.id === pid;
+                const comp = platformComparison.find((c) => c.platform.id === pid);
+                return (
+                  <button
+                    key={pid}
+                    type="button"
+                    onClick={() =>
+                      onUpdateSettings({
+                        platform: pid,
+                        gpPercent: p.defaultGpPercent,
+                        vatOnGpPercent: p.defaultVatPercent,
+                      })
+                    }
+                    className={`rounded-xl border-2 px-3 py-2.5 text-left transition ${
+                      isSelected
+                        ? p.activeButtonClass
+                        : 'border-slate-200 bg-slate-50 text-slate-800 hover:bg-slate-100'
                     }`}
                   >
-                    กำไรเฉลี่ย{' '}
-                    {comp ? `${comp.avgProfit >= 0 ? '+' : ''}${comp.avgProfit.toFixed(2)} บ.` : '—'}
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-          {!isReadOnly && activePlatform.id === 'shopeefood' && (
-            <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-orange-200 bg-orange-50/80 px-3 py-2 text-xs">
-              <span className="font-semibold text-orange-950">
-                💡 ShopeeFood หัก GP 34.24% (แพงกว่า Grab ~1 บ./แก้ว) — ตั้งราคาแยกเฉพาะ ShopeeFood ได้เลยโดยไม่กระทบ Grab
-              </span>
-              <button
-                type="button"
-                onClick={() => handleBumpShopeeAll(3)}
-                className="shrink-0 rounded-lg bg-orange-500 px-3 py-1.5 font-extrabold text-white shadow-2xs hover:bg-orange-600"
-              >
-                + บวก ShopeeFood +3 บ. ทุกเมนู
-              </button>
+                    <div className="flex flex-wrap items-center justify-between gap-1">
+                      <span className="text-sm font-black">{p.name}</span>
+                      <span
+                        className={`rounded-md px-1.5 py-0.5 text-[11px] font-bold ${
+                          isSelected ? 'bg-white/20 text-white' : 'bg-white text-slate-700'
+                        }`}
+                      >
+                        หัก {p.effectiveGpPct}%
+                      </span>
+                    </div>
+                    <div
+                      className={`mt-1 text-xs font-bold ${
+                        isSelected ? 'text-white/95' : 'text-slate-600'
+                      }`}
+                    >
+                      กำไรเฉลี่ย{' '}
+                      {comp
+                        ? `${comp.avgProfit >= 0 ? '+' : ''}${comp.avgProfit.toFixed(2)} บ.`
+                        : '—'}
+                    </div>
+                  </button>
+                );
+              })}
             </div>
-          )}
-        </div>
+            {!isReadOnly && activePlatform.id === 'shopeefood' && (
+              <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-orange-200 bg-orange-50/80 px-3 py-2 text-xs">
+                <span className="font-semibold text-orange-950">
+                  💡 ShopeeFood หัก GP 34.24% (แพงกว่า Grab ~1 บ./แก้ว) — ตั้งราคาแยกเฉพาะ ShopeeFood ได้เลยโดยไม่กระทบ Grab
+                </span>
+                <button
+                  type="button"
+                  onClick={() => handleBumpShopeeAll(3)}
+                  className="shrink-0 rounded-lg bg-orange-500 px-3 py-1.5 font-extrabold text-white shadow-2xs hover:bg-orange-600"
+                >
+                  + บวก ShopeeFood +3 บ. ทุกเมนู
+                </button>
+              </div>
+            )}
+          </div>
+        )}
 
         {/* ================= TAB 1: เมนู & กำไร ================= */}
         {tab === 'menus' && (
@@ -1357,15 +1340,15 @@ export function SimpleModeView({
                   <section key={group.category} className="space-y-3">
                     {/* Clear Thai Category Section Header */}
                     <div
-                      className={`flex items-center justify-between rounded-xl border px-4 py-2.5 ${group.meta.headerBgClass}`}
+                      className={`flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-l-4 px-4 py-3 ${group.meta.headerBgClass}`}
                     >
-                      <h2 className="text-base font-extrabold">
+                      <h2 className="text-lg font-black tracking-tight sm:text-xl">
                         {group.meta.emoji} {group.meta.label}{' '}
-                        <span className="text-sm font-semibold opacity-75">
+                        <span className="text-sm font-bold opacity-80">
                           ({group.items.length} เมนู)
                         </span>
                       </h2>
-                      <span className="text-xs font-semibold opacity-75">
+                      <span className="text-xs font-bold opacity-80">
                         {catalogView === 'barista'
                           ? 'ดูสีแถบบนสุดก่อนหยิบแก้ว!'
                           : isReadOnly
@@ -1437,12 +1420,12 @@ export function SimpleModeView({
                                   {m.lineCosts.map((lc, idx) => (
                                     <li
                                       key={`bar-lc-${idx}`}
-                                      className="flex items-center justify-between gap-2 py-2"
+                                      className="flex items-center justify-between gap-2 py-2.5"
                                     >
-                                      <span className="font-semibold text-slate-800">
+                                      <span className="text-base font-bold text-slate-900">
                                         {lc.ingredientName}
                                       </span>
-                                      <span className="shrink-0 rounded-lg bg-slate-100 px-2.5 py-0.5 text-base font-extrabold text-slate-900 tabular-nums">
+                                      <span className="shrink-0 rounded-xl bg-slate-900 px-3 py-1 text-lg font-black text-white tabular-nums">
                                         {lc.line.amount}{' '}
                                         {lc.line.unit === 'tbsp'
                                           ? 'ชต.'
@@ -1457,8 +1440,8 @@ export function SimpleModeView({
                                 </ul>
 
                                 {m.menu.brewSteps && (
-                                  <div className="rounded-xl bg-slate-50 p-3 text-xs leading-relaxed text-slate-700">
-                                    <strong className="text-slate-900">วิธีชง:</strong>{' '}
+                                  <div className="rounded-xl bg-slate-100/80 p-3.5 text-sm leading-relaxed text-slate-800">
+                                    <strong className="font-extrabold text-slate-950">วิธีชง:</strong>{' '}
                                     {m.menu.brewSteps}
                                   </div>
                                 )}
@@ -1627,13 +1610,13 @@ export function SimpleModeView({
 
                                 <div className="p-4 sm:p-5">
                                 {/* Big Price Adjuster (Per-Platform Aware) */}
-                                <div className="rounded-xl bg-slate-50 px-3 py-2.5">
+                                <div className="rounded-xl bg-slate-50 px-3.5 py-3">
                                   <div className="flex items-center justify-between">
-                                    <span className="text-sm font-medium text-slate-600">
+                                    <span className="text-sm font-bold text-slate-700">
                                       ขายบน {activePlatform.shortName}
                                     </span>
                                     {isReadOnly ? (
-                                      <div className="text-xl font-extrabold text-slate-900 tabular-nums">
+                                      <div className="text-2xl font-black text-slate-950 tabular-nums">
                                         {shownPrice} บ.
                                       </div>
                                     ) : (
@@ -1646,12 +1629,12 @@ export function SimpleModeView({
                                               Math.max(1, shownPrice - 1)
                                             )
                                           }
-                                          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-slate-300 bg-white text-lg font-bold text-slate-700 hover:bg-slate-100"
+                                          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-300 bg-white text-xl font-black text-slate-700 hover:bg-slate-100"
                                           aria-label={`ลดราคา ${m.menu.name} 1 บาท`}
                                         >
                                           -
                                         </button>
-                                        <div className="flex items-center rounded-xl border border-slate-300 bg-white px-2 focus-within:border-emerald-500 focus-within:ring-2 focus-within:ring-emerald-100">
+                                        <div className="flex items-center rounded-xl border border-slate-300 bg-white px-2.5 focus-within:border-emerald-500 focus-within:ring-2 focus-within:ring-emerald-100">
                                           <input
                                             type="number"
                                             min={1}
@@ -1664,16 +1647,16 @@ export function SimpleModeView({
                                               );
                                             }}
                                             aria-label={`ราคาขาย ${m.menu.name} บน ${activePlatform.name} (บาท)`}
-                                            className="h-9 w-12 bg-transparent text-center text-lg font-extrabold text-slate-900 focus:outline-none"
+                                            className="h-10 w-14 bg-transparent text-center text-xl font-black text-slate-950 focus:outline-none"
                                           />
-                                          <span className="text-xs font-bold text-slate-500">บ.</span>
+                                          <span className="text-sm font-bold text-slate-500">บ.</span>
                                         </div>
                                         <button
                                           type="button"
                                           onClick={() =>
                                             handleSetPlatformPrice(m.menu, shownPrice + 1)
                                           }
-                                          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-slate-300 bg-white text-lg font-bold text-slate-700 hover:bg-slate-100"
+                                          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-300 bg-white text-xl font-black text-slate-700 hover:bg-slate-100"
                                           aria-label={`เพิ่มราคา ${m.menu.name} 1 บาท`}
                                         >
                                           +
@@ -1682,15 +1665,15 @@ export function SimpleModeView({
                                     )}
                                   </div>
                                   {hasCustomPlatformPrice && (
-                                    <div className="mt-1.5 flex items-center justify-between text-[11px] text-orange-700 tabular-nums">
-                                      <span className="font-semibold">
+                                    <div className="mt-1.5 flex items-center justify-between text-xs text-orange-700 tabular-nums">
+                                      <span className="font-bold">
                                         ราคาเฉพาะ {activePlatform.shortName} (Grab ขาย {m.menu.sellingPrice} บ.)
                                       </span>
                                       {!isReadOnly && (
                                         <button
                                           type="button"
                                           onClick={() => handleClearPlatformPrice(m.menu)}
-                                          className="font-bold underline hover:text-orange-900"
+                                          className="font-extrabold underline hover:text-orange-900"
                                         >
                                           ใช้เท่า Grab
                                         </button>
@@ -1703,33 +1686,46 @@ export function SimpleModeView({
                                 <div
                                   className={`mt-3 rounded-2xl p-4 text-center tabular-nums ${
                                     shownProfit >= 8
-                                      ? 'bg-emerald-50 text-emerald-900'
+                                      ? 'bg-emerald-50 text-emerald-950 ring-1 ring-emerald-200/80'
                                       : shownProfit >= 0
-                                        ? 'bg-amber-50 text-amber-900'
-                                        : 'bg-rose-50 text-rose-900'
+                                        ? 'bg-amber-50 text-amber-950 ring-1 ring-amber-200/80'
+                                        : 'bg-rose-50 text-rose-950 ring-1 ring-rose-200/80'
                                   }`}
                                 >
-                                  <div className="text-xs font-semibold opacity-80">
+                                  <div className="text-sm font-bold">
                                     {shownProfit >= 0
                                       ? 'เหลือกำไรเข้ากระเป๋า'
                                       : isFried
                                         ? '⚠️ ขาดทุนต่อกล่อง!'
                                         : '⚠️ ขาดทุนต่อแก้ว!'}
                                   </div>
-                                  <div className="mt-0.5 text-3xl font-extrabold">
+                                  <div
+                                    className={`mt-0.5 text-4xl font-black tracking-tight ${
+                                      shownProfit >= 8
+                                        ? 'text-emerald-700'
+                                        : shownProfit >= 0
+                                          ? 'text-amber-700'
+                                          : 'text-rose-700'
+                                    }`}
+                                  >
                                     {shownProfit >= 0 ? '+' : ''}
                                     {shownProfit.toFixed(2)} บ.
                                   </div>
-                                  <div className="mt-1.5 space-y-0.5 text-xs opacity-85">
+                                  <div className="mt-2.5 space-y-0.5 rounded-xl bg-white/80 px-3 py-2 text-xs font-semibold text-slate-700">
                                     <div>
                                       {activePlatform.shortName} หักรวม{' '}
-                                      <strong>{grabCut.toFixed(2)} บ.</strong> ({effectiveGpPctText}
-                                      %) · {isFried ? 'ต้นทุน+กล่อง' : 'ต้นทุน+แก้ว'}{' '}
-                                      {shownCost.toFixed(2)} บ.
+                                      <strong className="font-extrabold text-slate-950">
+                                        {grabCut.toFixed(2)} บ.
+                                      </strong>{' '}
+                                      ({effectiveGpPctText}%) ·{' '}
+                                      {isFried ? 'ต้นทุน+กล่อง' : 'ต้นทุน+แก้ว'}{' '}
+                                      <strong className="font-extrabold text-slate-950">
+                                        {shownCost.toFixed(2)} บ.
+                                      </strong>
                                     </div>
-                                    <div className="text-[11px] opacity-80">
-                                      (ค่าคอม GP {settings.gpPercent}% = {gpBaseCut.toFixed(2)} บ. +
-                                      VAT {settings.vatOnGpPercent}% = {gpVatCut.toFixed(2)} บ.)
+                                    <div className="text-slate-600">
+                                      ค่าคอม GP {settings.gpPercent}% = {gpBaseCut.toFixed(2)} บ. +
+                                      VAT {settings.vatOnGpPercent}% = {gpVatCut.toFixed(2)} บ.
                                     </div>
                                   </div>
                                 </div>
@@ -1933,97 +1929,68 @@ export function SimpleModeView({
 
         {/* ================= TAB 2: ราคาของที่ซื้อ (Separated Catalog: น้ำ / ของทอด / ขนมปัง / ใช้ร่วมกัน) ================= */}
         {tab === 'costs' && (
-          <div className="space-y-5">
-            {/* Top Summary & Action Banner */}
-            <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4 sm:p-5">
-              <div className="space-y-1.5">
-                <div className="flex flex-wrap items-center gap-2 text-xs font-bold text-emerald-950 tabular-nums sm:text-sm">
-                  <span>อุปกรณ์ใช้แล้วทิ้ง/ออเดอร์:</span>
-                  <span className="rounded-lg bg-white px-2.5 py-0.5 text-emerald-700 ring-1 ring-emerald-200">
-                    🥤 20 oz = {disposablePerOrder.drink20.total.toFixed(2)} บ.
-                  </span>
-                  <span className="rounded-lg bg-white px-2.5 py-0.5 text-sky-700 ring-1 ring-sky-200">
-                    🥤 16 oz = {disposablePerOrder.drink16.total.toFixed(2)} บ.
-                  </span>
-                  <span className="rounded-lg bg-white px-2.5 py-0.5 text-orange-700 ring-1 ring-orange-200">
-                    🍟 ฟรายส์ = {disposablePerOrder.fries.total.toFixed(2)} บ.
-                  </span>
-                  <span className="rounded-lg bg-white px-2.5 py-0.5 text-amber-800 ring-1 ring-amber-200">
-                    🥟 เกี๊ยวทอด = {disposablePerOrder.wonton.total.toFixed(2)} บ.
-                  </span>
-                  <span className="rounded-lg bg-white px-2.5 py-0.5 text-indigo-700 ring-1 ring-indigo-200">
-                    🍞 ขนมปังปิ้ง = {disposablePerOrder.toast.total.toFixed(2)} บ.
-                  </span>
-                </div>
-                <p className="text-xs text-slate-600">
-                  {isReadOnly
-                    ? 'ราคาต้นทุนล่าสุดของร้าน (ดูอย่างเดียว — แก้ไขได้เฉพาะคอมพิวเตอร์เครื่องหลัก)'
-                    : 'แยกหมวดน้ำ ของทอด และขนมปังปิ้งเรียบร้อย — แก้ราคาตามบิลจริงแล้วกำไรทุกเมนูจะอัปเดตทันที'}
-                  {' · '}
-                  <strong className="text-emerald-700">✓ บิลจริง {purchaseCatalog.verifiedCount}</strong>
-                  {' · '}
-                  <strong className="text-amber-700">~ ค่าประมาณ {purchaseCatalog.estimatedCount}</strong>
-                </p>
-              </div>
-              {!isReadOnly && (
-                <div className="flex flex-wrap gap-2">
-                  {!isUsingMakro ? (
-                    <button
-                      type="button"
-                      onClick={onApplyMakroPreset}
-                      className="rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white shadow-xs hover:bg-emerald-700 sm:text-sm"
-                    >
-                      ใช้ราคาแก้วแม็คโคร (3.21 / 2.82 บ.)
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={onRestoreHandoffCosts}
-                      className="rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 sm:text-sm"
-                    >
-                      กลับราคาประมาณแก้วเดิม
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => onOpenQuickAdd('ingredient')}
-                    className="inline-flex items-center gap-1 rounded-xl border border-emerald-300 bg-white px-3.5 py-2 text-xs font-bold text-emerald-800 hover:bg-emerald-50 sm:text-sm"
-                  >
-                    <Plus className="h-4 w-4" />
-                    เพิ่มวัตถุดิบ
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onOpenQuickAdd('packaging')}
-                    className="inline-flex items-center gap-1 rounded-xl border border-orange-300 bg-white px-3.5 py-2 text-xs font-bold text-orange-800 hover:bg-orange-50 sm:text-sm"
-                  >
-                    <Plus className="h-4 w-4" />
-                    เพิ่มแพ็กเกจ
-                  </button>
-                </div>
-              )}
-            </div>
-
-            {/* Live Disposable Cost Per Order Breakdown (No Reusable Pots/Pans) */}
-            <section className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
-              <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="space-y-6">
+            {/* Single Clean Hero Card: Disposable Per-Order Breakdown + Actions (Zero Duplication) */}
+            <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs sm:p-5">
+              <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
-                  <h2 className="text-sm font-extrabold text-slate-900 sm:text-base">
-                    📦 สรุปอุปกรณ์ใช้แล้วทิ้งต่อ 1 ออเดอร์ (คำนวณอัตโนมัติจากของที่ติ๊กเปิด)
+                  <h2 className="text-lg font-black tracking-tight text-slate-950 sm:text-xl">
+                    📦 สรุปอุปกรณ์ใช้แล้วทิ้งต่อ 1 ออเดอร์
                   </h2>
-                  <p className="text-xs text-slate-500">
-                    นับเฉพาะของใช้แล้วทิ้งจริงต่อออเดอร์ (ไม่รวมกระทะ/อุปกรณ์ใช้ซ้ำ)
+                  <p className="mt-1 text-xs font-medium text-slate-600 sm:text-sm">
+                    คำนวณอัตโนมัติจากของที่ติ๊กเปิด (ไม่รวมกระทะ/อุปกรณ์ใช้ซ้ำ) ·{' '}
+                    <strong className="text-emerald-700">✓ บิลจริง {purchaseCatalog.verifiedCount}</strong>
+                    {' · '}
+                    <strong className="text-amber-700">~ ค่าประมาณ {purchaseCatalog.estimatedCount}</strong>
                   </p>
                 </div>
+                {!isReadOnly && (
+                  <div className="flex flex-wrap gap-2">
+                    {!isUsingMakro ? (
+                      <button
+                        type="button"
+                        onClick={onApplyMakroPreset}
+                        className="rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-extrabold text-white shadow-xs hover:bg-emerald-700 sm:text-sm"
+                      >
+                        ใช้ราคาแก้วแม็คโคร (3.21 / 2.82 บ.)
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={onRestoreHandoffCosts}
+                        className="rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 sm:text-sm"
+                      >
+                        กลับราคาประมาณแก้วเดิม
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => onOpenQuickAdd('ingredient')}
+                      className="inline-flex items-center gap-1 rounded-xl border border-emerald-300 bg-emerald-50/70 px-3.5 py-2 text-xs font-extrabold text-emerald-900 hover:bg-emerald-100 sm:text-sm"
+                    >
+                      <Plus className="h-4 w-4" />
+                      เพิ่มวัตถุดิบ
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onOpenQuickAdd('packaging')}
+                      className="inline-flex items-center gap-1 rounded-xl border border-orange-300 bg-orange-50/70 px-3.5 py-2 text-xs font-extrabold text-orange-900 hover:bg-orange-100 sm:text-sm"
+                    >
+                      <Plus className="h-4 w-4" />
+                      เพิ่มแพ็กเกจ
+                    </button>
+                  </div>
+                )}
               </div>
-              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-5">
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
                 {[
                   {
                     key: 'drink20',
                     emoji: '🥤',
                     title: 'น้ำ 20 oz',
                     data: disposablePerOrder.drink20,
-                    cardClass: 'border-emerald-200 bg-emerald-50/50',
+                    cardClass: 'border-emerald-200 bg-emerald-50/60',
                     priceClass: 'text-emerald-700',
                   },
                   {
@@ -2031,7 +1998,7 @@ export function SimpleModeView({
                     emoji: '🥤',
                     title: 'น้ำ 16 oz',
                     data: disposablePerOrder.drink16,
-                    cardClass: 'border-sky-200 bg-sky-50/50',
+                    cardClass: 'border-sky-200 bg-sky-50/60',
                     priceClass: 'text-sky-700',
                   },
                   {
@@ -2039,7 +2006,7 @@ export function SimpleModeView({
                     emoji: '🍟',
                     title: 'เฟรนช์ฟรายส์',
                     data: disposablePerOrder.fries,
-                    cardClass: 'border-orange-200 bg-orange-50/60',
+                    cardClass: 'border-orange-200 bg-orange-50/70',
                     priceClass: 'text-orange-700',
                   },
                   {
@@ -2047,7 +2014,7 @@ export function SimpleModeView({
                     emoji: '🥟',
                     title: 'เกี๊ยวทอด',
                     data: disposablePerOrder.wonton,
-                    cardClass: 'border-amber-200 bg-amber-50/60',
+                    cardClass: 'border-amber-200 bg-amber-50/70',
                     priceClass: 'text-amber-800',
                   },
                   {
@@ -2055,27 +2022,25 @@ export function SimpleModeView({
                     emoji: '🍞',
                     title: 'ขนมปังปิ้ง',
                     data: disposablePerOrder.toast,
-                    cardClass: 'border-indigo-200 bg-indigo-50/60',
+                    cardClass: 'border-indigo-200 bg-indigo-50/70',
                     priceClass: 'text-indigo-700',
                   },
                 ].map((box) => (
                   <div
                     key={box.key}
-                    className={`rounded-xl border p-3 ${box.cardClass}`}
+                    className={`rounded-2xl border p-3.5 ${box.cardClass}`}
                   >
-                    <div className="flex items-baseline justify-between gap-1">
-                      <span className="text-xs font-extrabold text-slate-800">
-                        {box.emoji} {box.title}
-                      </span>
-                      <span className={`text-base font-black tabular-nums ${box.priceClass}`}>
-                        {box.data.total.toFixed(2)} บ.
-                      </span>
+                    <div className="text-sm font-extrabold text-slate-900">
+                      {box.emoji} {box.title}
                     </div>
-                    <ul className="mt-2 space-y-0.5 text-[11px] text-slate-600 tabular-nums">
+                    <div className={`mt-1 text-2xl font-black tracking-tight tabular-nums ${box.priceClass}`}>
+                      {box.data.total.toFixed(2)} บ.
+                    </div>
+                    <ul className="mt-2.5 space-y-1 border-t border-slate-900/10 pt-2 text-xs font-medium text-slate-700 tabular-nums">
                       {box.data.lines.map((line) => (
                         <li key={`${box.key}-${line.id}`} className="flex justify-between gap-2">
                           <span className="truncate">{line.name}</span>
-                          <span className="shrink-0 font-semibold text-slate-800">
+                          <span className="shrink-0 font-bold text-slate-950">
                             {line.cost.toFixed(2)}
                           </span>
                         </li>
@@ -2084,8 +2049,8 @@ export function SimpleModeView({
                   </div>
                 ))}
               </div>
-              <p className="text-[11px] leading-relaxed text-slate-500 tabular-nums">
-                หมายเหตุ: ของทอด/ขนมปังยังไม่รวมถุงหิ้ว
+              <p className="text-xs leading-relaxed text-slate-600 tabular-nums">
+                <strong>หมายเหตุ:</strong> ของทอด/ขนมปังยังไม่รวมถุงหิ้ว
                 {disposablePerOrder.carryBagCost > 0
                   ? ` (ถ้าสั่งแยกไม่สั่งน้ำ บวกถุงหิ้วเพิ่ม +${disposablePerOrder.carryBagCost.toFixed(2)} บ.)`
                   : ''}
@@ -2096,7 +2061,7 @@ export function SimpleModeView({
             </section>
 
             {/* Catalog Filter Pills + Search */}
-            <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-xs sm:p-4">
+            <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
               <div className="flex flex-wrap items-center gap-2">
                 {PURCHASE_CATALOG_FILTERS.map((f) => {
                   const isSelected = costFilter === f.id;
@@ -2105,17 +2070,17 @@ export function SimpleModeView({
                       key={f.id}
                       type="button"
                       onClick={() => setCostFilter(f.id)}
-                      className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition sm:text-sm ${
+                      className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2.5 text-sm font-extrabold transition ${
                         isSelected
                           ? f.activeClass
-                          : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                          : 'bg-slate-100 text-slate-800 hover:bg-slate-200'
                       }`}
                     >
                       <span>{f.emoji}</span>
                       <span>{f.label}</span>
                       <span
-                        className={`rounded-full px-1.5 py-0.5 text-[11px] tabular-nums ${
-                          isSelected ? 'bg-white/20 text-white' : 'bg-white text-slate-600'
+                        className={`rounded-full px-2 py-0.5 text-xs font-extrabold tabular-nums ${
+                          isSelected ? 'bg-white/25 text-white' : 'bg-white text-slate-700'
                         }`}
                       >
                         {purchaseCatalog.counts[f.id]}
@@ -2132,7 +2097,7 @@ export function SimpleModeView({
                   value={costSearch}
                   onChange={(e) => setCostSearch(e.target.value)}
                   placeholder="ค้นหาวัตถุดิบหรือแพ็กเกจ เช่น เกี๊ยว, ซอสชีส, ฟิล์มซีล, กล่อง..."
-                  className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2.5 pr-9 pl-10 text-sm text-slate-900 placeholder:text-slate-400 focus:border-emerald-500 focus:bg-white focus:outline-none"
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 py-3 pr-9 pl-10 text-sm font-medium text-slate-950 placeholder:text-slate-400 focus:border-emerald-500 focus:bg-white focus:outline-none"
                 />
                 {costSearch && (
                   <button
@@ -2149,7 +2114,7 @@ export function SimpleModeView({
 
             {purchaseCatalog.totalFiltered === 0 ? (
               <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center">
-                <p className="text-sm font-bold text-slate-700">
+                <p className="text-base font-bold text-slate-800">
                   ไม่พบรายการที่ตรงกับ "{costSearch}"
                 </p>
                 <button
@@ -2158,46 +2123,49 @@ export function SimpleModeView({
                     setCostSearch('');
                     setCostFilter('all');
                   }}
-                  className="mt-3 rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold text-white hover:bg-slate-800"
+                  className="mt-3 rounded-xl bg-slate-900 px-4 py-2 text-sm font-bold text-white hover:bg-slate-800"
                 >
                   ล้างคำค้นหา
                 </button>
               </div>
             ) : (
-              <div className="space-y-6">
+              <div className="space-y-8">
                 {/* ===== SECTION A: หมวดน้ำ (DRINKS) ===== */}
                 {(costFilter === 'all' || costFilter === 'drink') &&
                   (purchaseCatalog.drinkPkg.length > 0 || purchaseCatalog.drinkIng.length > 0) && (
                     <section className="space-y-4">
-                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-emerald-200 bg-emerald-50/90 px-4 py-3 text-emerald-950">
-                        <div className="flex items-center gap-2">
-                          <span className="text-xl">🥤</span>
+                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-emerald-200 border-l-4 border-l-emerald-600 bg-emerald-50/90 px-4 py-3.5 text-emerald-950">
+                        <div className="flex items-center gap-2.5">
+                          <span className="text-2xl">🥤</span>
                           <div>
-                            <h2 className="text-base font-extrabold">หมวดน้ำ (เครื่องดื่ม)</h2>
-                            <p className="text-xs text-emerald-800/80">
+                            <h2 className="text-xl font-black tracking-tight sm:text-2xl">
+                              หมวดน้ำ (เครื่องดื่ม)
+                            </h2>
+                            <p className="text-xs font-semibold text-emerald-900/80">
                               แพ็กเกจ {purchaseCatalog.drinkPkg.length} รายการ · วัตถุดิบชงน้ำ{' '}
                               {purchaseCatalog.drinkIng.length} รายการ
                             </p>
                           </div>
                         </div>
-                        <span className="rounded-xl bg-white px-3 py-1 text-xs font-bold text-emerald-800 ring-1 ring-emerald-200 tabular-nums">
+                        <span className="rounded-xl bg-white px-3.5 py-1.5 text-xs font-extrabold text-emerald-900 ring-1 ring-emerald-200 tabular-nums sm:text-sm">
                           20 oz = {packagingPerCup20.toFixed(2)} บ. · 16 oz ={' '}
                           {packagingPerCup16.toFixed(2)} บ.
                         </span>
                       </div>
 
                       {purchaseCatalog.drinkPkg.length > 0 && (
-                        <div className="space-y-2.5">
+                        <div className="space-y-3">
                           <div>
-                            <h3 className="text-sm font-bold text-slate-800">
+                            <h3 className="text-base font-extrabold text-slate-950">
                               📦 แพ็กเกจจิ้งน้ำ (แก้ว · ฝา · ฟิล์มซีล · หลอด · ถุง · น้ำแข็ง)
                             </h3>
-                            <p className="text-xs text-slate-500">
+                            <p className="text-xs font-medium text-slate-600">
                               ติ๊กช่องหน้าชื่อเพื่อเลือกของที่ใช้งานจริง (เช่น ติ๊กใช้{' '}
-                              <strong>ฝาแก้ว</strong> หรือ <strong>ฟิล์มซีลฝาแก้ว</strong> อย่างใดอย่างหนึ่ง)
+                              <strong className="text-slate-900">ฝาแก้ว</strong> หรือ{' '}
+                              <strong className="text-slate-900">ฟิล์มซีลฝาแก้ว</strong> อย่างใดอย่างหนึ่ง)
                             </p>
                           </div>
-                          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                          <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
                             {purchaseCatalog.drinkPkg.map(({ item, info }) =>
                               renderPackagingCard(item, info)
                             )}
@@ -2206,9 +2174,11 @@ export function SimpleModeView({
                       )}
 
                       {purchaseCatalog.drinkIng.length > 0 && (
-                        <div className="space-y-2.5">
-                          <h3 className="text-sm font-bold text-slate-800">🧪 วัตถุดิบชงน้ำ</h3>
-                          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                        <div className="space-y-3">
+                          <h3 className="text-base font-extrabold text-slate-950">
+                            🧪 วัตถุดิบชงน้ำ
+                          </h3>
+                          <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
                             {purchaseCatalog.drinkIng.map(({ item, info }) =>
                               renderIngredientCard(item, info)
                             )}
@@ -2222,31 +2192,31 @@ export function SimpleModeView({
                 {(costFilter === 'all' || costFilter === 'fried') &&
                   (purchaseCatalog.friedPkg.length > 0 || purchaseCatalog.friedIng.length > 0) && (
                     <section className="space-y-4">
-                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-orange-200 bg-orange-50/90 px-4 py-3 text-orange-950">
-                        <div className="flex items-center gap-2">
-                          <span className="text-xl">🍟</span>
+                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-orange-200 border-l-4 border-l-orange-500 bg-orange-50/90 px-4 py-3.5 text-orange-950">
+                        <div className="flex items-center gap-2.5">
+                          <span className="text-2xl">🍟</span>
                           <div>
-                            <h2 className="text-base font-extrabold">
+                            <h2 className="text-xl font-black tracking-tight sm:text-2xl">
                               หมวดของทอด (เฟรนช์ฟรายส์ &amp; เกี๊ยวทอด)
                             </h2>
-                            <p className="text-xs text-orange-900/80">
+                            <p className="text-xs font-semibold text-orange-900/80">
                               แพ็กเกจ {purchaseCatalog.friedPkg.length} รายการ · วัตถุดิบ &amp; ซอส{' '}
                               {purchaseCatalog.friedIng.length} รายการ
                             </p>
                           </div>
                         </div>
-                        <span className="rounded-xl bg-white px-3 py-1 text-xs font-bold text-orange-800 ring-1 ring-orange-200 tabular-nums">
+                        <span className="rounded-xl bg-white px-3.5 py-1.5 text-xs font-extrabold text-orange-900 ring-1 ring-orange-200 tabular-nums sm:text-sm">
                           🍟 ฟรายส์ {disposablePerOrder.fries.total.toFixed(2)} บ. · 🥟 เกี๊ยว{' '}
                           {disposablePerOrder.wonton.total.toFixed(2)} บ.
                         </span>
                       </div>
 
                       {purchaseCatalog.friedPkg.length > 0 && (
-                        <div className="space-y-2.5">
-                          <h3 className="text-sm font-bold text-slate-800">
+                        <div className="space-y-3">
+                          <h3 className="text-base font-extrabold text-slate-950">
                             📦 อุปกรณ์ใช้แล้วทิ้งของทอด &amp; ขนมปัง (กล่อง · ถ้วยน้ำจิ้ม · กระดาษรองอบ · ไม้จิ้ม)
                           </h3>
-                          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                          <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
                             {purchaseCatalog.friedPkg.map(({ item, info }) =>
                               renderPackagingCard(item, info)
                             )}
@@ -2255,11 +2225,11 @@ export function SimpleModeView({
                       )}
 
                       {purchaseCatalog.friedIng.length > 0 && (
-                        <div className="space-y-2.5">
-                          <h3 className="text-sm font-bold text-slate-800">
+                        <div className="space-y-3">
+                          <h3 className="text-base font-extrabold text-slate-950">
                             🍟 วัตถุดิบของทอด (เฟรนช์ฟรายส์ · เกี๊ยวทอด · น้ำมัน &amp; ซอสใช้ร่วม)
                           </h3>
-                          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                          <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
                             {purchaseCatalog.friedIng.map(({ item, info }) =>
                               renderIngredientCard(item, info)
                             )}
@@ -2275,12 +2245,14 @@ export function SimpleModeView({
                     purchaseCatalog.toastIng.length > 0 ||
                     costFilter === 'toast') && (
                     <section className="space-y-4">
-                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-indigo-200 bg-indigo-50/90 px-4 py-3 text-indigo-950">
-                        <div className="flex items-center gap-2">
-                          <span className="text-xl">🍞</span>
+                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-indigo-200 border-l-4 border-l-indigo-600 bg-indigo-50/90 px-4 py-3.5 text-indigo-950">
+                        <div className="flex items-center gap-2.5">
+                          <span className="text-2xl">🍞</span>
                           <div>
-                            <h2 className="text-base font-extrabold">หมวดขนมปังปิ้ง</h2>
-                            <p className="text-xs text-indigo-900/80">
+                            <h2 className="text-xl font-black tracking-tight sm:text-2xl">
+                              หมวดขนมปังปิ้ง
+                            </h2>
+                            <p className="text-xs font-semibold text-indigo-900/80">
                               วัตถุดิบเฉพาะขนมปังปิ้ง {purchaseCatalog.toastIng.length} รายการ
                               {purchaseCatalog.toastPkg.length > 0
                                 ? ` · แพ็กเกจ ${purchaseCatalog.toastPkg.length} รายการ`
@@ -2288,17 +2260,17 @@ export function SimpleModeView({
                             </p>
                           </div>
                         </div>
-                        <span className="rounded-xl bg-white px-3 py-1 text-xs font-bold text-indigo-800 ring-1 ring-indigo-200 tabular-nums">
-                          ♻️ อุปกรณ์ใช้แล้วทิ้งร่วม: {disposablePerOrder.toast.total.toFixed(2)}{' '}
-                          บ./กล่อง (
-                          {disposablePerOrder.toast.lines.map((l) => l.name).join(' + ')})
+                        <span className="rounded-xl bg-white px-3.5 py-1.5 text-xs font-extrabold text-indigo-900 ring-1 ring-indigo-200 tabular-nums sm:text-sm">
+                          ♻️ ใช้แล้วทิ้งร่วม: {disposablePerOrder.toast.total.toFixed(2)} บ./กล่อง
                         </span>
                       </div>
 
                       {purchaseCatalog.toastPkg.length > 0 && (
-                        <div className="space-y-2.5">
-                          <h3 className="text-sm font-bold text-slate-800">📦 แพ็กเกจจิ้งขนมปัง</h3>
-                          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                        <div className="space-y-3">
+                          <h3 className="text-base font-extrabold text-slate-950">
+                            📦 แพ็กเกจจิ้งขนมปัง
+                          </h3>
+                          <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
                             {purchaseCatalog.toastPkg.map(({ item, info }) =>
                               renderPackagingCard(item, info)
                             )}
@@ -2307,11 +2279,11 @@ export function SimpleModeView({
                       )}
 
                       {purchaseCatalog.toastIng.length > 0 && (
-                        <div className="space-y-2.5">
-                          <h3 className="text-sm font-bold text-slate-800">
+                        <div className="space-y-3">
+                          <h3 className="text-base font-extrabold text-slate-950">
                             🧈 วัตถุดิบขนมปังปิ้ง (ขนมปัง · เนย · ฟิลลิ่ง)
                           </h3>
-                          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                          <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
                             {purchaseCatalog.toastIng.map(({ item, info }) =>
                               renderIngredientCard(item, info)
                             )}
@@ -2321,17 +2293,17 @@ export function SimpleModeView({
 
                       {purchaseCatalog.toastReusableIng.length > 0 && (
                         <div className="rounded-2xl border border-teal-200 bg-teal-50/70 p-4">
-                          <div className="text-xs font-extrabold text-teal-900">
+                          <div className="text-sm font-extrabold text-teal-950">
                             ♻️ ของจากหมวดน้ำ/ของทอด ที่หยิบมาทำขนมปังปิ้งได้ทันที (ไม่ต้องซื้อเพิ่ม)
                           </div>
-                          <div className="mt-2 flex flex-wrap gap-2">
+                          <div className="mt-2.5 flex flex-wrap gap-2">
                             {purchaseCatalog.toastReusableIng.map(({ item }) => (
                               <span
                                 key={`toast-reuse-${item.id}`}
-                                className="inline-flex items-center gap-1.5 rounded-xl bg-white px-2.5 py-1 text-xs font-semibold text-slate-800 ring-1 ring-teal-200 tabular-nums"
+                                className="inline-flex items-center gap-1.5 rounded-xl bg-white px-3 py-1.5 text-xs font-bold text-slate-900 ring-1 ring-teal-200 tabular-nums"
                               >
                                 <span>{item.name}</span>
-                                <span className="text-[11px] font-bold text-teal-700">
+                                <span className="font-extrabold text-teal-700">
                                   ({formatIngredientQuickUnitCost(item, getIngredientUnitCost(item))})
                                 </span>
                               </span>
@@ -2345,14 +2317,14 @@ export function SimpleModeView({
                 {/* ===== SECTION D: ของใช้ร่วมกัน (SHARED VIEW ONLY) ===== */}
                 {costFilter === 'shared' && (
                   <section className="space-y-4">
-                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-teal-200 bg-teal-50/90 px-4 py-3 text-teal-950">
-                      <div className="flex items-center gap-2">
-                        <span className="text-xl">♻️</span>
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-teal-200 border-l-4 border-l-teal-600 bg-teal-50/90 px-4 py-3.5 text-teal-950">
+                      <div className="flex items-center gap-2.5">
+                        <span className="text-2xl">♻️</span>
                         <div>
-                          <h2 className="text-base font-extrabold">
+                          <h2 className="text-xl font-black tracking-tight sm:text-2xl">
                             ของใช้ร่วมกันข้ามหมวด (ซื้อครั้งเดียว ใช้คุ้มหลายเมนู)
                           </h2>
-                          <p className="text-xs text-teal-900/80">
+                          <p className="text-xs font-semibold text-teal-900/80">
                             แพ็กเกจร่วม {purchaseCatalog.sharedPkg.length} รายการ · วัตถุดิบ/ซอสร่วม{' '}
                             {purchaseCatalog.sharedIng.length} รายการ
                           </p>
@@ -2361,11 +2333,11 @@ export function SimpleModeView({
                     </div>
 
                     {purchaseCatalog.sharedPkg.length > 0 && (
-                      <div className="space-y-2.5">
-                        <h3 className="text-sm font-bold text-slate-800">
+                      <div className="space-y-3">
+                        <h3 className="text-base font-extrabold text-slate-950">
                           📦 แพ็กเกจจิ้งที่ใช้ร่วมกัน
                         </h3>
-                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                        <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
                           {purchaseCatalog.sharedPkg.map(({ item, info }) =>
                             renderPackagingCard(item, info)
                           )}
@@ -2374,11 +2346,11 @@ export function SimpleModeView({
                     )}
 
                     {purchaseCatalog.sharedIng.length > 0 && (
-                      <div className="space-y-2.5">
-                        <h3 className="text-sm font-bold text-slate-800">
+                      <div className="space-y-3">
+                        <h3 className="text-base font-extrabold text-slate-950">
                           🧪 วัตถุดิบ &amp; ซอสที่ใช้ร่วมกัน
                         </h3>
-                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                        <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
                           {purchaseCatalog.sharedIng.map(({ item, info }) =>
                             renderIngredientCard(item, info)
                           )}
