@@ -23,6 +23,7 @@ import type {
   ActivityCategory,
   ActivityLogEntry,
   AppState,
+  CashReturnEntry,
   ComboSet,
   DailyLogEntry,
   EquipmentItem,
@@ -149,7 +150,7 @@ function normalizeParsedState(parsed: Partial<AppState> | null | undefined): App
       }
     }
   }
-  for (const requiredId of ['cup_16oz', 'ice_16oz', 'zip_ice_bag']) {
+  for (const requiredId of ['cup_16oz', 'ice_16oz']) {
     if (!packaging.some((p) => p.id === requiredId)) {
       const def = defaultPkgById.get(requiredId);
       if (def) packaging = [...packaging, def];
@@ -172,6 +173,7 @@ function normalizeParsedState(parsed: Partial<AppState> | null | undefined): App
       ...(parsed.launchChecklist ?? {}),
     },
     dailyLogs: Array.isArray(parsed.dailyLogs) ? parsed.dailyLogs : [],
+    cashReturns: Array.isArray(parsed.cashReturns) ? parsed.cashReturns : [],
     activityLogs: Array.isArray(parsed.activityLogs) ? parsed.activityLogs : [],
   };
 }
@@ -525,14 +527,24 @@ export function useAppState(options?: {
   }, [mutate]);
 
   const restoreHandoffCostDefaults = useCallback(() => {
+    const defIngById = new Map(DEFAULT_APP_STATE.ingredients.map((i) => [i.id, i]));
+    const defPkgById = new Map(DEFAULT_APP_STATE.packaging.map((p) => [p.id, p]));
     mutate((prev) => ({
       ...prev,
-      ingredients: DEFAULT_APP_STATE.ingredients,
-      packaging: DEFAULT_APP_STATE.packaging,
+      ingredients: prev.ingredients.map((ing) => {
+        if (!MAKRO_INGREDIENT_OVERRIDES[ing.id]) return ing;
+        const def = defIngById.get(ing.id);
+        return def ? { ...ing, packPrice: def.packPrice, packSize: def.packSize, isEstimated: def.isEstimated, note: def.note } : ing;
+      }),
+      packaging: prev.packaging.map((pkg) => {
+        if (!MAKRO_PACKAGING_OVERRIDES[pkg.id]) return pkg;
+        const def = defPkgById.get(pkg.id);
+        return def ? { ...pkg, packPrice: def.packPrice, packQty: def.packQty, isEstimated: def.isEstimated, note: def.note } : pkg;
+      }),
       activityLogs: appendActivity(
         prev.activityLogs,
         'packaging',
-        'สลับกลับไปใช้ราคาประมาณการเดิม (6.00 / 5.30 บ.)'
+        'รีเซ็ตเฉพาะราคาที่เคยกดใช้ preset แม็คโคร (เก็บรายการบิลจริงทั้งหมดไว้ครบ)'
       ),
     }));
   }, [mutate]);
@@ -691,16 +703,58 @@ export function useAppState(options?: {
 
   const addEquipment = useCallback(
     (item: EquipmentItem) => {
-      mutate((prev) => ({ ...prev, equipment: [...prev.equipment, item] }));
+      mutate((prev) => ({
+        ...prev,
+        equipment: [...prev.equipment, item],
+        activityLogs: appendActivity(
+          prev.activityLogs,
+          'settings',
+          `เพิ่มรายจ่ายทุนจม "${item.name}" (${item.cost.toLocaleString()} บ.)`
+        ),
+      }));
     },
     [mutate]
   );
 
   const deleteEquipment = useCallback(
     (id: string) => {
+      mutate((prev) => {
+        const target = prev.equipment.find((eq) => eq.id === id);
+        return {
+          ...prev,
+          equipment: prev.equipment.filter((eq) => eq.id !== id),
+          activityLogs: appendActivity(
+            prev.activityLogs,
+            'settings',
+            `ลบรายจ่ายทุนจม "${target?.name ?? id}"`
+          ),
+        };
+      });
+    },
+    [mutate]
+  );
+
+  const addCashReturn = useCallback(
+    (entry: CashReturnEntry) => {
       mutate((prev) => ({
         ...prev,
-        equipment: prev.equipment.filter((eq) => eq.id !== id),
+        cashReturns: [entry, ...(prev.cashReturns ?? [])],
+        activityLogs: appendActivity(
+          prev.activityLogs,
+          'note',
+          `บันทึกเงินเข้าจริง +${entry.netReceivedBaht.toLocaleString()} บ. (${entry.ordersCount} ออเดอร์ · ${entry.date})`
+        ),
+      }));
+    },
+    [mutate]
+  );
+
+  const deleteCashReturn = useCallback(
+    (id: string) => {
+      mutate((prev) => ({
+        ...prev,
+        cashReturns: (prev.cashReturns ?? []).filter((r) => r.id !== id),
+        activityLogs: appendActivity(prev.activityLogs, 'note', 'ลบรายการบันทึกเงินเข้า'),
       }));
     },
     [mutate]
@@ -903,6 +957,8 @@ export function useAppState(options?: {
     updateEquipment,
     addEquipment,
     deleteEquipment,
+    addCashReturn,
+    deleteCashReturn,
     updatePromoSim,
     updateCombo,
     addCombo,

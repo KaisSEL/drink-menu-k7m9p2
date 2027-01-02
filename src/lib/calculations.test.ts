@@ -9,6 +9,7 @@ import {
 import {
   calculateAddOnProfit,
   calculateBreakEven,
+  calculateCashRecovery,
   calculateMenuMetrics,
   calculateShoppingList,
   calculateWeightedAverages,
@@ -728,5 +729,38 @@ describe('Phase 3 Operations — Makro Shopping List, Daily P&L Tracker & Export
     expect(getUtilitiesPerCup(hiddenCosts)).toBeGreaterThan(0);
     expect(getUtilitiesPerCup({ ...hiddenCosts, includeUtilities: true })).toBeGreaterThan(0);
     expect(getUtilitiesPerCup({ ...hiddenCosts, includeUtilities: false })).toBe(0);
+  });
+
+  it('tracks real out-of-pocket sunk cost vs cash returned and calculates remaining orders', () => {
+    const realBills = [
+      { id: 'b1', name: 'บิลแม็คโคร', cost: 839, category: 'บิลแม็คโคร', active: true },
+      { id: 'b2', name: 'อุปกรณ์ใช้แล้วทิ้ง', cost: 53, category: 'แพ็กเกจ', active: true },
+      { id: 'b3', name: 'วัตถุดิบน้ำรอบแรก', cost: 838.75, category: 'วัตถุดิบน้ำ', active: true },
+      { id: 'b4', name: 'ปิดไว้ไม่นับ', cost: 500, category: 'อื่นๆ', active: false },
+    ];
+    const partial = calculateCashRecovery(
+      realBills,
+      [{ id: 'r1', date: '2027-01-02', platform: 'grab', ordersCount: 10, netReceivedBaht: 530.75 }],
+      15,
+      20
+    );
+    expect(partial.totalPaid).toBeCloseTo(1730.75, 2);
+    expect(partial.totalReturned).toBeCloseTo(530.75, 2);
+    expect(partial.remainingToRecover).toBeCloseTo(1200, 2);
+    expect(partial.isRecovered).toBe(false);
+    expect(partial.remainingOrders).toBe(80);
+    expect(partial.remainingDays).toBe(4);
+
+    const recovered = calculateCashRecovery(
+      realBills,
+      [{ id: 'r2', date: '2027-01-10', platform: 'grab', ordersCount: 120, netReceivedBaht: 2000 }],
+      15,
+      20
+    );
+    expect(recovered.isRecovered).toBe(true);
+    expect(recovered.remainingToRecover).toBe(0);
+    expect(recovered.netSurplus).toBeCloseTo(269.25, 2);
+    expect(recovered.remainingOrders).toBe(0);
+    expect(recovered.recoveryPct).toBe(100);
   });
 });

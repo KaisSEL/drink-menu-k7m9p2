@@ -38,8 +38,6 @@ export default function App() {
     addIngredient,
     updatePackaging,
     addPackaging,
-    applyMakroWholesalePreset,
-    restoreHandoffCostDefaults,
     updateMenu,
     applyPricingPlan,
     addMenu,
@@ -48,6 +46,8 @@ export default function App() {
     updateEquipment,
     addEquipment,
     deleteEquipment,
+    addCashReturn,
+    deleteCashReturn,
     addActivityNote,
     clearActivityLogs,
     applySyncedState,
@@ -190,6 +190,7 @@ export default function App() {
         ingredients={state.ingredients}
         packaging={state.packaging}
         equipment={state.equipment}
+        cashReturns={state.cashReturns ?? []}
         breakEven={breakEven}
         settings={state.settings}
         hiddenCosts={state.hiddenCosts}
@@ -215,18 +216,13 @@ export default function App() {
           );
         }}
         onUpdateHiddenCosts={updateHiddenCosts}
+        onAddEquipment={addEquipment}
         onUpdateEquipment={updateEquipment}
         onDeleteEquipment={deleteEquipment}
+        onAddCashReturn={addCashReturn}
+        onDeleteCashReturn={deleteCashReturn}
         onUpdateIngredient={updateIngredient}
         onUpdatePackaging={updatePackaging}
-        onApplyMakroPreset={() => {
-          applyMakroWholesalePreset();
-          showToast('ใช้ราคาแม็คโคร (ค่าแก้ว+น้ำแข็ง 3.21 บ.) ให้แล้ว');
-        }}
-        onRestoreHandoffCosts={() => {
-          restoreHandoffCostDefaults();
-          showToast('กลับไปใช้ราคาประมาณการเดิม (6.00 บ.) แล้ว');
-        }}
       />
 
       {/* Unified Easy Add Modal (Lazy-loaded only when opened) */}

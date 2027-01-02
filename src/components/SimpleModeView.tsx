@@ -47,6 +47,7 @@ import {
   type PurchaseCatalogFilter,
 } from '../data/purchaseCatalog';
 import {
+  calculateCashRecovery,
   getEffectiveGpRate,
   getIngredientUnitCost,
   getLaborPerCup,
@@ -56,11 +57,14 @@ import {
   getPackagingItemsForOrder,
   getPackagingItemUnitCost,
   getUtilitiesPerCup,
+  inferFoodGroupFromMenu,
   type BreakEvenResult,
   type MenuMetrics,
   type WeightedAveragesResult,
 } from '../lib/calculations';
 import type {
+  CashReturnEntry,
+  DeliveryPlatform,
   EquipmentItem,
   HiddenCostConfig,
   Ingredient,
@@ -82,6 +86,7 @@ interface SimpleModeViewProps {
   ingredients: Ingredient[];
   packaging: PackagingItem[];
   equipment: EquipmentItem[];
+  cashReturns: CashReturnEntry[];
   breakEven: BreakEvenResult;
   settings: StoreSettings;
   hiddenCosts: HiddenCostConfig;
@@ -100,12 +105,13 @@ interface SimpleModeViewProps {
   onDeleteMenu: (id: string) => void;
   onApplyPricingPlan: (plan: 'handoff' | 'promo_ready') => void;
   onUpdateHiddenCosts: (patch: Partial<HiddenCostConfig>) => void;
+  onAddEquipment: (item: EquipmentItem) => void;
   onUpdateEquipment: (id: string, patch: Partial<EquipmentItem>) => void;
   onDeleteEquipment: (id: string) => void;
+  onAddCashReturn: (entry: CashReturnEntry) => void;
+  onDeleteCashReturn: (id: string) => void;
   onUpdateIngredient: (id: string, patch: Partial<Ingredient>) => void;
   onUpdatePackaging: (id: string, patch: Partial<PackagingItem>) => void;
-  onApplyMakroPreset: () => void;
-  onRestoreHandoffCosts: () => void;
 }
 
 type SimpleTab = 'menus' | 'costs' | 'capex' | 'promo';
@@ -121,7 +127,8 @@ export function SimpleModeView({
   ingredients,
   packaging,
   equipment,
-  breakEven,
+  cashReturns,
+  breakEven: _breakEven,
   settings,
   hiddenCosts,
   onUpdateSettings,
@@ -139,13 +146,15 @@ export function SimpleModeView({
   onDeleteMenu,
   onApplyPricingPlan,
   onUpdateHiddenCosts,
+  onAddEquipment,
   onUpdateEquipment,
   onDeleteEquipment,
+  onAddCashReturn,
+  onDeleteCashReturn,
   onUpdateIngredient,
   onUpdatePackaging,
-  onApplyMakroPreset,
-  onRestoreHandoffCosts,
 }: SimpleModeViewProps) {
+  void _breakEven;
   const [tab, setTab] = useState<SimpleTab>('menus');
   const [catalogView, setCatalogView] = useState<CatalogSubView>('pricing');
   const [selectedMainGroup, setSelectedMainGroup] = useState<MenuMainGroup>('all');
@@ -157,6 +166,24 @@ export function SimpleModeView({
   // Tab 2 ("ราคาของที่ซื้อ") clean separated catalog state
   const [costFilter, setCostFilter] = useState<PurchaseCatalogFilter>('all');
   const [costSearch, setCostSearch] = useState<string>('');
+
+  // Tab 3 ("ทุนจม & คืนทุน") inline real cash-in & expense forms + collapsible hidden costs
+  const todayStr = new Date().toISOString().slice(0, 10);
+  const [newReturnDate, setNewReturnDate] = useState<string>(todayStr);
+  const [newReturnPlatform, setNewReturnPlatform] = useState<DeliveryPlatform | 'offline'>('grab');
+  const [newReturnOrders, setNewReturnOrders] = useState<string>('1');
+  const [newReturnBaht, setNewReturnBaht] = useState<string>('');
+  const [newReturnNote, setNewReturnNote] = useState<string>('');
+
+  const [newExpenseName, setNewExpenseName] = useState<string>('');
+  const [newExpenseCat, setNewExpenseCat] = useState<string>('วัตถุดิบน้ำ');
+  const [newExpenseCost, setNewExpenseCost] = useState<string>('');
+  const [newExpenseNote, setNewExpenseNote] = useState<string>('');
+  const [showHiddenControls, setShowHiddenControls] = useState<boolean>(false);
+
+  // Tab 4 Pricing Advisor state (0% / 5% / 10% campaign + target profit)
+  const [pricingAdvisorDiscPct, setPricingAdvisorDiscPct] = useState<0 | 5 | 10>(10);
+  const [pricingAdvisorTarget, setPricingAdvisorTarget] = useState<10 | 15 | 20>(15);
 
   // Simple Tab 3 ("ยิงแอด Grab") state — flexible budget & per-order payment calibrated to @aezs.tk
   const [adBudgetCap, setAdBudgetCap] = useState<number>(300);
@@ -186,12 +213,27 @@ export function SimpleModeView({
   const activePlatform = getPlatformInfo(settings.platform);
   const packagingPerCup20 = getPackagingCostPerCup(packaging, '20oz');
   const packagingPerCup16 = getPackagingCostPerCup(packaging, '16oz');
-  const isUsingMakro = packagingPerCup20 < 4.5;
   const includeUtilities = hiddenCosts.includeUtilities !== false;
   const utilitiesPerCup = getUtilitiesPerCup(hiddenCosts);
   const laborPerCup = getLaborPerCup(hiddenCosts);
   const avgWastePerCup = weighted.avgRawIngredientCost * (hiddenCosts.wastePercent / 100);
   const totalHiddenAvg = avgWastePerCup + utilitiesPerCup + laborPerCup;
+
+  const cashRecovery = useMemo(
+    () =>
+      calculateCashRecovery(
+        equipment,
+        cashReturns,
+        weighted.avgActiveProfit,
+        hiddenCosts.expectedCupsPerDay
+      ),
+    [equipment, cashReturns, weighted.avgActiveProfit, hiddenCosts.expectedCupsPerDay]
+  );
+
+  const ingredientMap = useMemo(
+    () => new Map(ingredients.map((i) => [i.id, i])),
+    [ingredients]
+  );
 
   const disposablePerOrder = useMemo(() => {
     const buildSummary = (items: PackagingItem[]) => {
@@ -245,6 +287,12 @@ export function SimpleModeView({
     const sharedPkg = filteredPkg.filter(({ info }) => info.isShared);
     const sharedIng = filteredIng.filter(({ info }) => info.isShared);
 
+    const isPendingPkg = (p: PackagingItem) => p.packPrice <= 0 || p.isEstimated;
+    const isPendingIng = (i: Ingredient) => i.packPrice <= 0 || i.isEstimated;
+
+    const pendingPkg = filteredPkg.filter(({ item }) => isPendingPkg(item));
+    const pendingIng = filteredIng.filter(({ item }) => isPendingIng(item));
+
     const toastReusableIng = visibleIng.filter(
       ({ info }) => info.primarySection !== 'toast' && info.groups.includes('toast')
     );
@@ -263,11 +311,14 @@ export function SimpleModeView({
       shared:
         visiblePkg.filter(({ info }) => info.isShared).length +
         visibleIng.filter(({ info }) => info.isShared).length,
+      pending:
+        visiblePkg.filter(({ item }) => isPendingPkg(item)).length +
+        visibleIng.filter(({ item }) => isPendingIng(item)).length,
     };
 
     const verifiedCount =
-      visiblePkg.filter(({ item }) => !item.isEstimated).length +
-      visibleIng.filter(({ item }) => !item.isEstimated).length;
+      visiblePkg.filter(({ item }) => !isPendingPkg(item)).length +
+      visibleIng.filter(({ item }) => !isPendingIng(item)).length;
     const estimatedCount = visiblePkg.length + visibleIng.length - verifiedCount;
 
     return {
@@ -279,6 +330,8 @@ export function SimpleModeView({
       toastIng,
       sharedPkg,
       sharedIng,
+      pendingPkg,
+      pendingIng,
       toastReusableIng,
       counts,
       verifiedCount,
@@ -322,7 +375,11 @@ export function SimpleModeView({
                 />
               )}
               <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                {pkg.isEstimated ? (
+                {pkg.packPrice <= 0 ? (
+                  <span className="rounded-md bg-amber-100 px-2 py-0.5 text-xs font-extrabold text-amber-900">
+                    ⚠️ รอใส่ราคาบิลจริง
+                  </span>
+                ) : pkg.isEstimated ? (
                   <span className="rounded-md bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-900">
                     ~ ค่าประมาณ
                   </span>
@@ -381,7 +438,11 @@ export function SimpleModeView({
                     isEstimated: false,
                   })
                 }
-                className="mt-1 w-full rounded-xl border border-slate-300 bg-slate-50/50 px-3 py-2 text-right text-xl font-black text-slate-950 tabular-nums focus:border-emerald-500 focus:bg-white focus:outline-none"
+                className={`mt-1 w-full rounded-xl border px-3 py-2 text-right text-xl font-black text-slate-950 tabular-nums focus:border-emerald-500 focus:bg-white focus:outline-none ${
+                  pkg.packPrice <= 0
+                    ? 'border-amber-400 bg-amber-50/50'
+                    : 'border-slate-300 bg-slate-50/50'
+                }`}
               />
             </label>
             <label>
@@ -438,7 +499,11 @@ export function SimpleModeView({
               />
             )}
             <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-              {ing.isEstimated ? (
+              {ing.packPrice <= 0 ? (
+                <span className="rounded-md bg-amber-100 px-2 py-0.5 text-xs font-extrabold text-amber-900">
+                  ⚠️ รอใส่ราคาบิลจริง
+                </span>
+              ) : ing.isEstimated ? (
                 <span className="rounded-md bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-900">
                   ~ ค่าประมาณ
                 </span>
@@ -526,7 +591,11 @@ export function SimpleModeView({
                     isEstimated: false,
                   })
                 }
-                className="mt-1 w-full rounded-xl border border-slate-300 bg-slate-50/50 px-3 py-2 text-right text-xl font-black text-slate-950 tabular-nums focus:border-emerald-500 focus:bg-white focus:outline-none"
+                className={`mt-1 w-full rounded-xl border px-3 py-2 text-right text-xl font-black text-slate-950 tabular-nums focus:border-emerald-500 focus:bg-white focus:outline-none ${
+                  ing.packPrice <= 0
+                    ? 'border-amber-400 bg-amber-50/50'
+                    : 'border-slate-300 bg-slate-50/50'
+                }`}
               />
             </label>
             <label>
@@ -1743,6 +1812,42 @@ export function SimpleModeView({
                                       VAT {settings.vatOnGpPercent}% = {gpVatCut.toFixed(2)} บ.
                                     </div>
                                   </div>
+                                  {(() => {
+                                    const unpricedNames: string[] = [];
+                                    for (const line of m.menu.recipe) {
+                                      const ing = ingredientMap.get(line.ingredientId);
+                                      if (ing && ing.packPrice <= 0) unpricedNames.push(ing.name);
+                                    }
+                                    const reqPkgs = getPackagingItemsForOrder(
+                                      packaging,
+                                      cupSize,
+                                      m.menu.category,
+                                      inferFoodGroupFromMenu(m.menu)
+                                    );
+                                    for (const p of reqPkgs) {
+                                      if (p.packPrice <= 0) unpricedNames.push(p.name);
+                                    }
+                                    const uniqueMissing = Array.from(new Set(unpricedNames));
+                                    if (uniqueMissing.length === 0) return null;
+                                    const preview = uniqueMissing.slice(0, 3).join(', ');
+                                    const extra =
+                                      uniqueMissing.length > 3
+                                        ? ` +อีก ${uniqueMissing.length - 3} อย่าง`
+                                        : '';
+                                    return (
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setCostFilter('pending');
+                                          setTab('costs');
+                                        }}
+                                        className="mt-2 block w-full rounded-xl border border-amber-300 bg-amber-100/90 px-2.5 py-1.5 text-left text-[11px] font-bold text-amber-950 hover:bg-amber-200/80"
+                                      >
+                                        ⚠️ ยังไม่ใส่ราคาจริง: {preview}
+                                        {extra} — แตะเพื่อกรอก
+                                      </button>
+                                    );
+                                  })()}
                                 </div>
                                 </div>
                               </div>
@@ -1953,31 +2058,16 @@ export function SimpleModeView({
                     📦 สรุปอุปกรณ์ใช้แล้วทิ้งต่อ 1 ออเดอร์
                   </h2>
                   <p className="mt-1 text-xs font-medium text-slate-600 sm:text-sm">
-                    คำนวณอัตโนมัติจากของที่ติ๊กเปิด (ไม่รวมกระทะ/อุปกรณ์ใช้ซ้ำ) ·{' '}
+                    แสดงเฉพาะราคาบิลจริงที่คุณกรอก (รายการที่ยังไม่มีบิลตั้งไว้ 0 บ. เพื่อไม่ให้มั่วเลข) ·{' '}
                     <strong className="text-emerald-700">✓ บิลจริง {purchaseCatalog.verifiedCount}</strong>
                     {' · '}
-                    <strong className="text-amber-700">~ ค่าประมาณ {purchaseCatalog.estimatedCount}</strong>
+                    <strong className="text-amber-700">
+                      ⚠️ รอใส่ราคาจริง {purchaseCatalog.estimatedCount}
+                    </strong>
                   </p>
                 </div>
                 {!isReadOnly && (
                   <div className="flex flex-wrap gap-2">
-                    {!isUsingMakro ? (
-                      <button
-                        type="button"
-                        onClick={onApplyMakroPreset}
-                        className="rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-extrabold text-white shadow-xs hover:bg-emerald-700 sm:text-sm"
-                      >
-                        ใช้ราคาแก้วแม็คโคร (3.21 / 2.82 บ.)
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={onRestoreHandoffCosts}
-                        className="rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 sm:text-sm"
-                      >
-                        กลับราคาประมาณแก้วเดิม
-                      </button>
-                    )}
                     <button
                       type="button"
                       onClick={() => onOpenQuickAdd('ingredient')}
@@ -2374,498 +2464,430 @@ export function SimpleModeView({
                     )}
                   </section>
                 )}
+
+                {/* ===== SECTION E: รอใส่ราคาจริง (PENDING VIEW ONLY) ===== */}
+                {costFilter === 'pending' && (
+                  <section className="space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-amber-200 border-l-4 border-l-amber-500 bg-amber-50/90 px-4 py-3.5 text-amber-950">
+                      <div className="flex items-center gap-2.5">
+                        <span className="text-2xl">⚠️</span>
+                        <div>
+                          <h2 className="text-xl font-black tracking-tight sm:text-2xl">
+                            รายการที่รอใส่ราคาจริงจากบิล (ตั้งเป็น 0 บ. ไว้ก่อน)
+                          </h2>
+                          <p className="text-xs font-semibold text-amber-900/80">
+                            พอซื้อของหรือมีใบเสร็จเมื่อไหร่ กรอกราคาจริงตรงนี้ได้เลย กำไรทุกเมนูจะอัปเดตทันที
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+
+                    {purchaseCatalog.pendingPkg.length === 0 &&
+                    purchaseCatalog.pendingIng.length === 0 ? (
+                      <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-6 text-center text-sm font-bold text-emerald-900">
+                        🎉 ครบหมดแล้ว! ทุกรายการมีราคาบิลจริงหมดแล้วครับ
+                      </div>
+                    ) : (
+                      <>
+                        {purchaseCatalog.pendingPkg.length > 0 && (
+                          <div className="space-y-3">
+                            <h3 className="text-base font-extrabold text-slate-950">
+                              📦 แพ็กเกจที่รอใส่ราคาจริง ({purchaseCatalog.pendingPkg.length})
+                            </h3>
+                            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+                              {purchaseCatalog.pendingPkg.map(({ item, info }) =>
+                                renderPackagingCard(item, info)
+                              )}
+                            </div>
+                          </div>
+                        )}
+                        {purchaseCatalog.pendingIng.length > 0 && (
+                          <div className="space-y-3">
+                            <h3 className="text-base font-extrabold text-slate-950">
+                              🧪 วัตถุดิบที่รอใส่ราคาจริง ({purchaseCatalog.pendingIng.length})
+                            </h3>
+                            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+                              {purchaseCatalog.pendingIng.map(({ item, info }) =>
+                                renderIngredientCard(item, info)
+                              )}
+                            </div>
+                          </div>
+                        )}
+                      </>
+                    )}
+                  </section>
+                )}
               </div>
             )}
           </div>
         )}
 
-        {/* ================= TAB 3: ทุนจม & จุดคุ้มทุน (Sunk CapEx + Hidden Costs + Break-Even) ================= */}
+        {/* ================= TAB 3: ทุนจมจริง vs เงินได้คืนจริง (Real Out-of-Pocket Cash Recovery) ================= */}
         {tab === 'capex' && (
           <div className="space-y-6">
-            {/* Section 1: Hero Break-Even Summary (3 Big Numbers + Hidden Cost Toggle) */}
+            {/* Hero Card: Real Out-of-Pocket Spend vs Real Money Returned + Recovery Progress */}
             <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
               <div>
                 <h2 className="text-xl font-black tracking-tight text-slate-950 sm:text-2xl">
-                  ⚖️ ทุนจม + ต้นทุนแฝง &amp; จุดคืนทุน
+                  ⚖️ ติดตามทุนจมจริง vs เงินที่ได้คืนจริง
                 </h2>
                 <p className="mt-1 text-xs font-medium text-slate-600 sm:text-sm">
-                  เช็กชัดๆ ว่าลงทุนซื้ออุปกรณ์ไปทั้งหมดกี่บาท และต้องขายกี่ออเดอร์ถึงจะได้ทุนคืนครบ
+                  รวมเงินทุกบาทที่คุณควักจ่ายไปจริง (วัตถุดิบ · ของกิน · น้ำ · แพ็กเกจ · อุปกรณ์ · ค่าแอด) เทียบกับเงินเข้าบัญชีจริงจากแอป
                 </p>
               </div>
 
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
                 <div className="rounded-2xl border border-slate-200 bg-slate-50/90 p-4">
-                  <div className="text-sm font-extrabold text-slate-700">💸 ทุนจมรวม (อุปกรณ์ทั้งหมด)</div>
-                  <div className="mt-1 text-3xl font-black tracking-tight text-slate-950 tabular-nums">
-                    {breakEven.totalCapex.toLocaleString()} บ.
+                  <div className="text-xs font-extrabold text-slate-600 sm:text-sm">
+                    💸 ควักจ่ายจริงไปแล้วทั้งหมด
+                  </div>
+                  <div className="mt-1 text-2xl font-black tracking-tight text-slate-950 tabular-nums sm:text-3xl">
+                    {cashRecovery.totalPaid.toLocaleString(undefined, {
+                      minimumFractionDigits: 0,
+                      maximumFractionDigits: 2,
+                    })}{' '}
+                    บ.
                   </div>
                   <div className="mt-1 text-xs font-semibold text-slate-600">
-                    นับจากอุปกรณ์ที่ติ๊กเปิด {equipment.filter((e) => e.active).length} จาก{' '}
-                    {equipment.length} รายการ
+                    จาก {equipment.filter((e) => e.active).length} รายการที่ติ๊กเปิด
+                  </div>
+                </div>
+
+                <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4">
+                  <div className="text-xs font-extrabold text-emerald-900 sm:text-sm">
+                    💰 ได้เงินคืนเข้าบัญชีจริงแล้ว
+                  </div>
+                  <div className="mt-1 text-2xl font-black tracking-tight text-emerald-700 tabular-nums sm:text-3xl">
+                    {cashRecovery.totalReturned.toLocaleString(undefined, {
+                      minimumFractionDigits: 0,
+                      maximumFractionDigits: 2,
+                    })}{' '}
+                    บ.
+                  </div>
+                  <div className="mt-1 text-xs font-semibold text-emerald-900/80 tabular-nums">
+                    บันทึกแล้ว {cashReturns.length} รอบ ({cashRecovery.totalLoggedOrders} ออเดอร์)
                   </div>
                 </div>
 
                 <div
                   className={`rounded-2xl border p-4 ${
-                    breakEven.isProfitable
-                      ? 'border-emerald-200 bg-emerald-50/80'
+                    cashRecovery.isRecovered
+                      ? 'border-emerald-300 bg-emerald-100/70'
                       : 'border-rose-200 bg-rose-50/80'
                   }`}
                 >
-                  <div className="text-sm font-extrabold text-slate-800">
-                    🎯 ต้องขายกี่ออเดอร์ถึงคืนทุน
+                  <div className="text-xs font-extrabold text-slate-800 sm:text-sm">
+                    {cashRecovery.isRecovered
+                      ? '🎉 คืนทุนครบแล้ว! กำไรสุทธิ'
+                      : '📉 เหลือทุนที่ต้องตามคืน'}
                   </div>
                   <div
-                    className={`mt-1 text-3xl font-black tracking-tight tabular-nums ${
-                      breakEven.isProfitable ? 'text-emerald-700' : 'text-rose-700'
+                    className={`mt-1 text-2xl font-black tracking-tight tabular-nums sm:text-3xl ${
+                      cashRecovery.isRecovered ? 'text-emerald-700' : 'text-rose-700'
                     }`}
                   >
-                    {breakEven.isProfitable
-                      ? `${breakEven.breakEvenCups.toLocaleString()} ออเดอร์`
-                      : 'ยังขาดทุนอยู่'}
+                    {cashRecovery.isRecovered
+                      ? `+${cashRecovery.netSurplus.toLocaleString(undefined, { maximumFractionDigits: 2 })} บ.`
+                      : `${cashRecovery.remainingToRecover.toLocaleString(undefined, { maximumFractionDigits: 2 })} บ.`}
                   </div>
                   <div className="mt-1 text-xs font-semibold text-slate-700 tabular-nums">
-                    เฉลี่ยกำไร {weighted.avgActiveProfit >= 0 ? '+' : ''}
-                    {weighted.avgActiveProfit.toFixed(2)} บ./ออเดอร์ ({activePlatform.shortName})
+                    คืนทุนไปแล้ว {cashRecovery.recoveryPct.toFixed(1)}%
                   </div>
                 </div>
 
                 <div className="rounded-2xl border border-sky-200 bg-sky-50/80 p-4">
-                  <div className="text-sm font-extrabold text-slate-800">📅 คาดว่าจะคืนทุนใน</div>
-                  <div className="mt-1 text-3xl font-black tracking-tight text-sky-700 tabular-nums">
-                    {breakEven.isProfitable ? `${breakEven.breakEvenDays} วัน` : '—'}
+                  <div className="text-xs font-extrabold text-sky-900 sm:text-sm">
+                    🎯 ต้องขายอีกกี่ออเดอร์ถึงคืนทุน
+                  </div>
+                  <div className="mt-1 text-2xl font-black tracking-tight text-sky-700 tabular-nums sm:text-3xl">
+                    {cashRecovery.remainingOrders === 0
+                      ? 'คืนทุนแล้ว!'
+                      : Number.isFinite(cashRecovery.remainingOrders)
+                        ? `${cashRecovery.remainingOrders.toLocaleString()} ออเดอร์`
+                        : '—'}
                   </div>
                   <div className="mt-1 text-xs font-semibold text-slate-700 tabular-nums">
-                    ที่ยอดขาย {hiddenCosts.expectedCupsPerDay} ออเดอร์/วัน
-                    {breakEven.isProfitable
-                      ? ` (~${breakEven.breakEvenMonths.toFixed(1)} เดือน)`
-                      : ''}
+                    {cashRecovery.remainingOrders > 0 && Number.isFinite(cashRecovery.remainingDays)
+                      ? `~${cashRecovery.remainingDays} วัน (เฉลี่ย +${weighted.avgActiveProfit.toFixed(2)} บ./ออเดอร์)`
+                      : `เฉลี่ยกำไร +${weighted.avgActiveProfit.toFixed(2)} บ./ออเดอร์ (${activePlatform.shortName})`}
                   </div>
                 </div>
               </div>
 
-              {/* Big Clear Toggle Banner for Hidden Costs */}
-              <div
-                className={`flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 px-4 py-3.5 transition ${
-                  hiddenCosts.includeHiddenCosts
-                    ? 'border-emerald-400 bg-emerald-50/90'
-                    : 'border-amber-300 bg-amber-50/80'
-                }`}
-              >
-                <div>
-                  <div className="text-sm font-black text-slate-950 sm:text-base">
-                    {hiddenCosts.includeHiddenCosts
-                      ? '✅ กำลังหักต้นทุนแฝงในกำไรหน้าเมนูแล้ว'
-                      : '💡 ยังไม่ได้หักต้นทุนแฝง (ค่าน้ำไฟ + ของเสีย + ค่าแรง) ในกำไรหน้าเมนู'}
-                  </div>
-                  <p className="mt-0.5 text-xs font-semibold text-slate-700 tabular-nums">
-                    ต้นทุนแฝงเฉลี่ยตอนนี้:{' '}
-                    <strong className="text-slate-950">+{totalHiddenAvg.toFixed(2)} บ./ออเดอร์</strong>{' '}
-                    (ของเสีย {avgWastePerCup.toFixed(2)}
-                    {includeUtilities ? ` + น้ำไฟ ${utilitiesPerCup.toFixed(2)}` : ''}
-                    {hiddenCosts.includeLabor ? ` + ค่าแรง ${laborPerCup.toFixed(2)}` : ''})
-                  </p>
+              {/* Visual Recovery Progress Bar */}
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between text-xs font-extrabold text-slate-700 tabular-nums">
+                  <span>ความคืบหน้าการคืนทุนจริง</span>
+                  <span className="text-emerald-700">{cashRecovery.recoveryPct.toFixed(1)}%</span>
                 </div>
-                {!isReadOnly && (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      onUpdateHiddenCosts({ includeHiddenCosts: !hiddenCosts.includeHiddenCosts })
-                    }
-                    className={`shrink-0 rounded-xl px-4 py-2.5 text-sm font-black shadow-xs transition ${
-                      hiddenCosts.includeHiddenCosts
-                        ? 'bg-emerald-600 text-white hover:bg-emerald-700'
-                        : 'bg-slate-900 text-white hover:bg-slate-800'
-                    }`}
-                  >
-                    {hiddenCosts.includeHiddenCosts
-                      ? 'เปิดหักอยู่ (กดเพื่อปิด)'
-                      : 'กดเปิดหักต้นทุนแฝงจริง'}
-                  </button>
-                )}
+                <div className="h-3.5 w-full overflow-hidden rounded-full bg-slate-200">
+                  <div
+                    className="h-full rounded-full bg-emerald-500 transition-all duration-500"
+                    style={{ width: `${Math.max(2, cashRecovery.recoveryPct)}%` }}
+                  />
+                </div>
               </div>
             </section>
 
-            {/* Section 2: Hidden Costs Controls (Waste · Utilities · Labor) */}
+            {/* Section A: Log Real Cash Returned from Delivery Apps */}
             <section className="space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-indigo-200 border-l-4 border-l-indigo-600 bg-indigo-50/90 px-4 py-3.5 text-indigo-950">
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-emerald-200 border-l-4 border-l-emerald-600 bg-emerald-50/90 px-4 py-3.5 text-emerald-950">
                 <div className="flex items-center gap-2.5">
-                  <span className="text-2xl">⚡</span>
+                  <span className="text-2xl">💰</span>
                   <div>
                     <h2 className="text-xl font-black tracking-tight sm:text-2xl">
-                      ต้นทุนแฝงต่อออเดอร์ (น้ำ · ไฟ · ของเสีย · ค่าแรง)
+                      บันทึกเงินเข้าจริงจากแอป (Grab / LINE MAN / Shopee)
                     </h2>
-                    <p className="text-xs font-semibold text-indigo-900/80">
-                      ปรับตามค่าใช้จ่ายจริงของร้าน จะคำนวณเฉลี่ยต่อออเดอร์ให้อัตโนมัติ
+                    <p className="text-xs font-semibold text-emerald-900/80">
+                      พอเงินโอนเข้าบัญชีธนาคารจริง กรอกยอดสุทธิที่นี่เพื่อหักออกจากทุนจมได้เลย
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              {!isReadOnly && (
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const baht = Number(newReturnBaht);
+                    if (!baht || baht <= 0) return;
+                    onAddCashReturn({
+                      id: `ret_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+                      date: newReturnDate || todayStr,
+                      platform: newReturnPlatform,
+                      ordersCount: Math.max(0, Math.round(Number(newReturnOrders) || 0)),
+                      netReceivedBaht: baht,
+                      note: newReturnNote.trim() || undefined,
+                    });
+                    setNewReturnBaht('');
+                    setNewReturnNote('');
+                  }}
+                  className="grid grid-cols-1 gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs sm:grid-cols-12 sm:items-end"
+                >
+                  <label className="sm:col-span-2">
+                    <span className="text-xs font-bold text-slate-600">วันที่</span>
+                    <input
+                      type="date"
+                      value={newReturnDate}
+                      onChange={(e) => setNewReturnDate(e.target.value)}
+                      className="mt-1 w-full rounded-xl border border-slate-300 bg-slate-50/50 px-2.5 py-2 text-sm font-bold text-slate-950 focus:border-emerald-500 focus:bg-white focus:outline-none"
+                    />
+                  </label>
+                  <label className="sm:col-span-2">
+                    <span className="text-xs font-bold text-slate-600">ช่องทาง</span>
+                    <select
+                      value={newReturnPlatform}
+                      onChange={(e) =>
+                        setNewReturnPlatform(e.target.value as DeliveryPlatform | 'offline')
+                      }
+                      className="mt-1 w-full rounded-xl border border-slate-300 bg-slate-50/50 px-2.5 py-2 text-sm font-bold text-slate-950 focus:border-emerald-500 focus:bg-white focus:outline-none"
+                    >
+                      <option value="grab">GrabFood</option>
+                      <option value="lineman">LINE MAN</option>
+                      <option value="shopeefood">ShopeeFood</option>
+                      <option value="offline">ขายหน้าร้าน</option>
+                    </select>
+                  </label>
+                  <label className="sm:col-span-2">
+                    <span className="text-xs font-bold text-slate-600">กี่ออเดอร์</span>
+                    <input
+                      type="number"
+                      min={0}
+                      value={newReturnOrders}
+                      onChange={(e) => setNewReturnOrders(e.target.value)}
+                      className="mt-1 w-full rounded-xl border border-slate-300 bg-slate-50/50 px-3 py-2 text-right text-base font-black text-slate-950 tabular-nums focus:border-emerald-500 focus:bg-white focus:outline-none"
+                    />
+                  </label>
+                  <label className="sm:col-span-3">
+                    <span className="text-xs font-bold text-slate-600">เงินเข้าบัญชีจริง (บาท)</span>
+                    <input
+                      type="number"
+                      min={0}
+                      step={0.01}
+                      required
+                      placeholder="เช่น 320.50"
+                      value={newReturnBaht}
+                      onChange={(e) => setNewReturnBaht(e.target.value)}
+                      className="mt-1 w-full rounded-xl border border-emerald-400 bg-emerald-50/40 px-3 py-2 text-right text-base font-black text-slate-950 tabular-nums focus:border-emerald-600 focus:bg-white focus:outline-none"
+                    />
+                  </label>
+                  <div className="sm:col-span-3">
+                    <button
+                      type="submit"
+                      className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-extrabold text-white shadow-xs hover:bg-emerald-700"
+                    >
+                      <Plus className="h-4 w-4" />
+                      บันทึกเงินเข้า
+                    </button>
+                  </div>
+                  <label className="sm:col-span-12">
+                    <input
+                      type="text"
+                      value={newReturnNote}
+                      onChange={(e) => setNewReturnNote(e.target.value)}
+                      placeholder="หมายเหตุสั้นๆ (ไม่บังคับ เช่น ยอดโอน Grab วันที่ 2 ม.ค. หลังหักแอดแล้ว)"
+                      className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-800 placeholder:text-slate-400 focus:border-emerald-500 focus:bg-white focus:outline-none"
+                    />
+                  </label>
+                </form>
+              )}
+
+              {cashReturns.length === 0 ? (
+                <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-5 text-center text-xs font-semibold text-slate-500">
+                  ยังไม่มีรายการบันทึกเงินเข้า — พอมียอดเงินโอนเข้าจาก Grab/LINE MAN กรอกด้านบนได้เลยครับ
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  {cashReturns.map((entry) => (
+                    <div
+                      key={entry.id}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-xs"
+                    >
+                      <div className="flex flex-wrap items-center gap-2 text-sm">
+                        <span className="font-extrabold text-slate-900 tabular-nums">
+                          {entry.date}
+                        </span>
+                        <span className="rounded-md bg-emerald-100 px-2 py-0.5 text-xs font-bold text-emerald-800">
+                          {entry.platform === 'grab'
+                            ? 'GrabFood'
+                            : entry.platform === 'lineman'
+                              ? 'LINE MAN'
+                              : entry.platform === 'shopeefood'
+                                ? 'ShopeeFood'
+                                : 'หน้าร้าน'}
+                        </span>
+                        {entry.ordersCount > 0 && (
+                          <span className="text-xs font-bold text-slate-600 tabular-nums">
+                            {entry.ordersCount} ออเดอร์
+                          </span>
+                        )}
+                        {entry.note && (
+                          <span className="text-xs text-slate-500">· {entry.note}</span>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <span className="text-lg font-black text-emerald-700 tabular-nums">
+                          +{entry.netReceivedBaht.toLocaleString(undefined, { maximumFractionDigits: 2 })} บ.
+                        </span>
+                        {!isReadOnly && (
+                          <button
+                            type="button"
+                            onClick={() => onDeleteCashReturn(entry.id)}
+                            aria-label="ลบรายการเงินเข้า"
+                            className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+
+            {/* Section B: Real Out-of-Pocket Expense Ledger (All Paid Bills) */}
+            <section className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 border-l-4 border-l-amber-500 bg-amber-50/90 px-4 py-3.5 text-amber-950">
+                <div className="flex items-center gap-2.5">
+                  <span className="text-2xl">🧾</span>
+                  <div>
+                    <h2 className="text-xl font-black tracking-tight sm:text-2xl">
+                      รายการเงินที่ควักจ่ายจริงทั้งหมด (ทุนจมจริง)
+                    </h2>
+                    <p className="text-xs font-semibold text-amber-900/80">
+                      ใส่เฉพาะบิลจริงที่คุณควักเงินจ่ายไปแล้ว (วัตถุดิบ · ของกิน · น้ำ · แพ็กเกจ · อุปกรณ์จริง · ค่าแอด)
                     </p>
                   </div>
                 </div>
                 <span className="rounded-xl bg-slate-900 px-3.5 py-1.5 text-sm font-black text-white tabular-nums">
-                  รวมแฝง +{totalHiddenAvg.toFixed(2)} บ./ออเดอร์
+                  รวมจ่ายจริง{' '}
+                  {cashRecovery.totalPaid.toLocaleString(undefined, {
+                    maximumFractionDigits: 2,
+                  })}{' '}
+                  บ.
                 </span>
               </div>
 
-              <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-                {/* Card A: Expected Volume & Waste % */}
-                <div className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
-                  <div className="flex items-start justify-between gap-2">
-                    <h3 className="text-lg font-extrabold text-slate-950">
-                      📊 ยอดขายต่อวัน &amp; เผื่อของเสีย (Waste)
-                    </h3>
-                    <span className="shrink-0 rounded-xl bg-slate-900 px-3 py-1 text-sm font-black text-white tabular-nums">
-                      ของเสีย {avgWastePerCup.toFixed(2)} บ.
-                    </span>
-                  </div>
-
-                  <div className="rounded-xl bg-slate-50 p-3.5">
-                    <div className="flex items-center justify-between text-sm">
-                      <span className="font-bold text-slate-700">ยอดขายคาดการณ์ต่อวัน</span>
-                      <span className="text-base font-black text-emerald-700 tabular-nums">
-                        {hiddenCosts.expectedCupsPerDay} ออเดอร์/วัน
-                      </span>
-                    </div>
+              {!isReadOnly && (
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const cost = Number(newExpenseCost);
+                    if (!newExpenseName.trim() || !cost || cost <= 0) return;
+                    onAddEquipment({
+                      id: `paid_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+                      name: newExpenseName.trim(),
+                      category: newExpenseCat,
+                      cost,
+                      active: true,
+                      note: newExpenseNote.trim() || undefined,
+                    });
+                    setNewExpenseName('');
+                    setNewExpenseCost('');
+                    setNewExpenseNote('');
+                  }}
+                  className="grid grid-cols-1 gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs sm:grid-cols-12 sm:items-end"
+                >
+                  <label className="sm:col-span-4">
+                    <span className="text-xs font-bold text-slate-600">ชื่อบิล / ของที่จ่ายเงินจริง</span>
                     <input
-                      type="range"
-                      min={5}
-                      max={150}
-                      step={5}
-                      value={hiddenCosts.expectedCupsPerDay}
-                      onChange={(e) =>
-                        onUpdateHiddenCosts({ expectedCupsPerDay: Number(e.target.value) })
-                      }
-                      className="mt-2 w-full accent-emerald-600"
+                      type="text"
+                      required
+                      placeholder="เช่น บิลซื้อแก้ว+ฝา+หลอด, ค่าหม้อทอด, ค่าแอด"
+                      value={newExpenseName}
+                      onChange={(e) => setNewExpenseName(e.target.value)}
+                      className="mt-1 w-full rounded-xl border border-slate-300 bg-slate-50/50 px-3 py-2 text-sm font-bold text-slate-950 focus:border-amber-500 focus:bg-white focus:outline-none"
                     />
-                    <div className="mt-2.5 flex items-center justify-between text-xs font-bold text-slate-700">
-                      <span>
-                        รวม{' '}
-                        {(
-                          hiddenCosts.expectedCupsPerDay * hiddenCosts.openDaysPerMonth
-                        ).toLocaleString()}{' '}
-                        ออเดอร์/เดือน
-                      </span>
-                      <div className="flex items-center gap-1.5">
-                        <span>เปิดเดือนละ</span>
-                        <input
-                          type="number"
-                          min={1}
-                          max={31}
-                          value={hiddenCosts.openDaysPerMonth}
-                          onChange={(e) =>
-                            onUpdateHiddenCosts({
-                              openDaysPerMonth: Math.max(
-                                1,
-                                Math.min(31, Number(e.target.value) || 1)
-                              ),
-                            })
-                          }
-                          className="w-16 rounded-lg border border-slate-300 bg-white px-2 py-1 text-center text-base font-black text-slate-950 tabular-nums"
-                        />
-                        <span>วัน</span>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="rounded-xl border border-amber-200 bg-amber-50/50 p-3.5">
-                    <div className="flex items-center justify-between text-sm">
-                      <span className="font-bold text-slate-900">
-                        เผื่อของเสีย (หก / ชงเสีย / น้ำมันเสื่อม)
-                      </span>
-                      <span className="text-base font-black text-amber-800 tabular-nums">
-                        {hiddenCosts.wastePercent}% (~{avgWastePerCup.toFixed(2)} บ.)
-                      </span>
-                    </div>
+                  </label>
+                  <label className="sm:col-span-3">
+                    <span className="text-xs font-bold text-slate-600">หมวดหมู่</span>
+                    <select
+                      value={newExpenseCat}
+                      onChange={(e) => setNewExpenseCat(e.target.value)}
+                      className="mt-1 w-full rounded-xl border border-slate-300 bg-slate-50/50 px-2.5 py-2 text-sm font-bold text-slate-950 focus:border-amber-500 focus:bg-white focus:outline-none"
+                    >
+                      <option value="วัตถุดิบน้ำ">🥤 วัตถุดิบน้ำ</option>
+                      <option value="ของทอด & ขนมปัง">🍟 ของทอด &amp; ขนมปัง</option>
+                      <option value="แพ็กเกจใช้แล้วทิ้ง">📦 แพ็กเกจใช้แล้วทิ้ง</option>
+                      <option value="บิลแม็คโคร">🛒 บิลซื้อของรวม</option>
+                      <option value="อุปกรณ์ซื้อจริง">🛠️ อุปกรณ์ซื้อจริง</option>
+                      <option value="ค่าโฆษณา / อื่นๆ">📣 ค่าโฆษณา / อื่นๆ</option>
+                    </select>
+                  </label>
+                  <label className="sm:col-span-2">
+                    <span className="text-xs font-bold text-slate-600">จ่ายไปกี่บาท</span>
                     <input
-                      type="range"
+                      type="number"
                       min={0}
-                      max={15}
-                      step={1}
-                      value={hiddenCosts.wastePercent}
-                      onChange={(e) =>
-                        onUpdateHiddenCosts({ wastePercent: Number(e.target.value) })
-                      }
-                      className="mt-2 w-full accent-amber-500"
+                      step={0.25}
+                      required
+                      placeholder="เช่น 450"
+                      value={newExpenseCost}
+                      onChange={(e) => setNewExpenseCost(e.target.value)}
+                      className="mt-1 w-full rounded-xl border border-amber-400 bg-amber-50/40 px-3 py-2 text-right text-base font-black text-slate-950 tabular-nums focus:border-amber-600 focus:bg-white focus:outline-none"
                     />
-                    <div className="mt-1 flex justify-between text-xs font-semibold text-slate-500">
-                      <span>0%</span>
-                      <span>แนะนำ 5–10%</span>
-                      <span>15%</span>
-                    </div>
+                  </label>
+                  <div className="sm:col-span-3">
+                    <button
+                      type="submit"
+                      className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-amber-600 px-4 py-2.5 text-sm font-extrabold text-white shadow-xs hover:bg-amber-700"
+                    >
+                      <Plus className="h-4 w-4" />
+                      เพิ่มรายจ่ายจริง
+                    </button>
                   </div>
-                </div>
-
-                {/* Card B & C: Utilities & Labor */}
-                <div className="space-y-4">
-                  {/* Utilities Card */}
-                  <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
-                    <div className="flex items-center justify-between gap-2">
-                      <label className="flex cursor-pointer items-center gap-2.5">
-                        <input
-                          type="checkbox"
-                          checked={includeUtilities}
-                          disabled={isReadOnly}
-                          onChange={(e) =>
-                            onUpdateHiddenCosts({ includeUtilities: e.target.checked })
-                          }
-                          className="h-4 w-4 accent-emerald-600"
-                        />
-                        <span className="text-lg font-extrabold text-slate-950">
-                          💡 ค่าน้ำ + ค่าไฟ + ค่าเช่า/อื่นๆ
-                        </span>
-                      </label>
-                      <span
-                        className={`shrink-0 rounded-xl px-3 py-1 text-sm font-black tabular-nums ${
-                          includeUtilities
-                            ? 'bg-slate-900 text-white'
-                            : 'bg-slate-100 text-slate-500'
-                        }`}
-                      >
-                        {includeUtilities ? `${utilitiesPerCup.toFixed(2)} บ./ออเดอร์` : 'ปิดอยู่'}
-                      </span>
-                    </div>
-
-                    {includeUtilities && (
-                      <>
-                        <div className="flex gap-2 text-xs font-extrabold">
-                          <button
-                            type="button"
-                            onClick={() => onUpdateHiddenCosts({ utilitiesMode: 'monthly' })}
-                            className={`flex-1 rounded-xl py-2 transition ${
-                              hiddenCosts.utilitiesMode === 'monthly'
-                                ? 'bg-slate-900 text-white'
-                                : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-                            }`}
-                          >
-                            คิดจากบิลรายเดือน
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => onUpdateHiddenCosts({ utilitiesMode: 'per_cup' })}
-                            className={`flex-1 rounded-xl py-2 transition ${
-                              hiddenCosts.utilitiesMode === 'per_cup'
-                                ? 'bg-slate-900 text-white'
-                                : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-                            }`}
-                          >
-                            กรอกต่อออเดอร์ตรงๆ
-                          </button>
-                        </div>
-
-                        {hiddenCosts.utilitiesMode === 'monthly' ? (
-                          <div className="grid grid-cols-3 gap-2.5">
-                            <label>
-                              <span className="text-xs font-bold text-slate-600">ค่าน้ำ/เดือน</span>
-                              <input
-                                type="number"
-                                min={0}
-                                step={50}
-                                value={hiddenCosts.monthlyWater}
-                                onChange={(e) =>
-                                  onUpdateHiddenCosts({
-                                    monthlyWater: Math.max(0, Number(e.target.value) || 0),
-                                  })
-                                }
-                                className="mt-1 w-full rounded-xl border border-slate-300 bg-slate-50/50 px-2.5 py-2 text-right text-lg font-black text-slate-950 tabular-nums focus:border-emerald-500 focus:bg-white focus:outline-none"
-                              />
-                            </label>
-                            <label>
-                              <span className="text-xs font-bold text-slate-600">ค่าไฟ/เดือน</span>
-                              <input
-                                type="number"
-                                min={0}
-                                step={50}
-                                value={hiddenCosts.monthlyElectric}
-                                onChange={(e) =>
-                                  onUpdateHiddenCosts({
-                                    monthlyElectric: Math.max(0, Number(e.target.value) || 0),
-                                  })
-                                }
-                                className="mt-1 w-full rounded-xl border border-slate-300 bg-slate-50/50 px-2.5 py-2 text-right text-lg font-black text-slate-950 tabular-nums focus:border-emerald-500 focus:bg-white focus:outline-none"
-                              />
-                            </label>
-                            <label>
-                              <span className="text-xs font-bold text-slate-600">เช่า/อื่นๆ</span>
-                              <input
-                                type="number"
-                                min={0}
-                                step={100}
-                                value={hiddenCosts.monthlyOtherFixed}
-                                onChange={(e) =>
-                                  onUpdateHiddenCosts({
-                                    monthlyOtherFixed: Math.max(0, Number(e.target.value) || 0),
-                                  })
-                                }
-                                className="mt-1 w-full rounded-xl border border-slate-300 bg-slate-50/50 px-2.5 py-2 text-right text-lg font-black text-slate-950 tabular-nums focus:border-emerald-500 focus:bg-white focus:outline-none"
-                              />
-                            </label>
-                          </div>
-                        ) : (
-                          <label className="block">
-                            <span className="text-xs font-bold text-slate-600">
-                              ค่าน้ำ-ค่าไฟต่อออเดอร์ (บาท)
-                            </span>
-                            <input
-                              type="number"
-                              min={0}
-                              step={0.25}
-                              value={hiddenCosts.utilitiesPerCupDirect}
-                              onChange={(e) =>
-                                onUpdateHiddenCosts({
-                                  utilitiesPerCupDirect: Math.max(0, Number(e.target.value) || 0),
-                                })
-                              }
-                              className="mt-1 w-full rounded-xl border border-slate-300 bg-slate-50/50 px-3 py-2 text-right text-xl font-black text-slate-950 tabular-nums focus:border-emerald-500 focus:bg-white focus:outline-none"
-                            />
-                          </label>
-                        )}
-                      </>
-                    )}
-                  </div>
-
-                  {/* Labor Card */}
-                  <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
-                    <div className="flex items-center justify-between gap-2">
-                      <label className="flex cursor-pointer items-center gap-2.5">
-                        <input
-                          type="checkbox"
-                          checked={hiddenCosts.includeLabor}
-                          onChange={(e) =>
-                            onUpdateHiddenCosts({ includeLabor: e.target.checked })
-                          }
-                          className="h-4 w-4 accent-emerald-600"
-                        />
-                        <span className="text-lg font-extrabold text-slate-950">
-                          🧑‍🍳 นับค่าแรงด้วย
-                        </span>
-                      </label>
-                      <span
-                        className={`shrink-0 rounded-xl px-3 py-1 text-sm font-black tabular-nums ${
-                          hiddenCosts.includeLabor
-                            ? 'bg-slate-900 text-white'
-                            : 'bg-slate-100 text-slate-500'
-                        }`}
-                      >
-                        {hiddenCosts.includeLabor ? `${laborPerCup.toFixed(2)} บ./ออเดอร์` : 'ปิดอยู่'}
-                      </span>
-                    </div>
-
-                    {hiddenCosts.includeLabor && (
-                      <>
-                        <div className="flex gap-2 text-xs font-extrabold">
-                          <button
-                            type="button"
-                            onClick={() => onUpdateHiddenCosts({ laborMode: 'daily' })}
-                            className={`flex-1 rounded-xl py-2 transition ${
-                              hiddenCosts.laborMode === 'daily'
-                                ? 'bg-slate-900 text-white'
-                                : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-                            }`}
-                          >
-                            คิดเป็นรายวัน
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => onUpdateHiddenCosts({ laborMode: 'per_cup' })}
-                            className={`flex-1 rounded-xl py-2 transition ${
-                              hiddenCosts.laborMode === 'per_cup'
-                                ? 'bg-slate-900 text-white'
-                                : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-                            }`}
-                          >
-                            คิดต่อออเดอร์
-                          </button>
-                        </div>
-
-                        {hiddenCosts.laborMode === 'daily' ? (
-                          <label className="block">
-                            <span className="text-xs font-bold text-slate-600">
-                              ค่าแรงต่อวัน (บาท)
-                            </span>
-                            <input
-                              type="number"
-                              min={0}
-                              step={50}
-                              value={hiddenCosts.dailyLabor}
-                              onChange={(e) =>
-                                onUpdateHiddenCosts({
-                                  dailyLabor: Math.max(0, Number(e.target.value) || 0),
-                                })
-                              }
-                              className="mt-1 w-full rounded-xl border border-slate-300 bg-slate-50/50 px-3 py-2 text-right text-xl font-black text-slate-950 tabular-nums focus:border-emerald-500 focus:bg-white focus:outline-none"
-                            />
-                          </label>
-                        ) : (
-                          <label className="block">
-                            <span className="text-xs font-bold text-slate-600">
-                              ค่าแรงต่อออเดอร์ (บาท)
-                            </span>
-                            <input
-                              type="number"
-                              min={0}
-                              step={0.5}
-                              value={hiddenCosts.laborPerCupDirect}
-                              onChange={(e) =>
-                                onUpdateHiddenCosts({
-                                  laborPerCupDirect: Math.max(0, Number(e.target.value) || 0),
-                                })
-                              }
-                              className="mt-1 w-full rounded-xl border border-slate-300 bg-slate-50/50 px-3 py-2 text-right text-xl font-black text-slate-950 tabular-nums focus:border-emerald-500 focus:bg-white focus:outline-none"
-                            />
-                          </label>
-                        )}
-                      </>
-                    )}
-                  </div>
-                </div>
-              </div>
-            </section>
-
-            {/* Section 3: Sunk Equipment / CapEx List */}
-            <section className="space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 border-l-4 border-l-amber-500 bg-amber-50/90 px-4 py-3.5 text-amber-950">
-                <div className="flex items-center gap-2.5">
-                  <span className="text-2xl">🛠️</span>
-                  <div>
-                    <h2 className="text-xl font-black tracking-tight sm:text-2xl">
-                      รายการทุนจม / อุปกรณ์ลงทุนเริ่มต้น
-                    </h2>
-                    <p className="text-xs font-semibold text-amber-900/80">
-                      ติ๊กเปิดเฉพาะของที่จ่ายเงินซื้อจริง (เช่น หม้อทอด, เครื่องซีล, เตาปิ้ง, เงินหมุนสต็อก)
-                    </p>
-                  </div>
-                </div>
-                {!isReadOnly && (
-                  <button
-                    type="button"
-                    onClick={() => onOpenQuickAdd('equipment')}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-amber-600 px-4 py-2.5 text-sm font-extrabold text-white shadow-xs hover:bg-amber-700"
-                  >
-                    <Plus className="h-4 w-4" />
-                    เพิ่มอุปกรณ์ทุนจม
-                  </button>
-                )}
-              </div>
-
-              {/* Plain-Thai Explanation of What Counts as Sunk Cost */}
-              <div className="rounded-2xl border border-slate-200 bg-white p-4 text-xs leading-relaxed text-slate-700 shadow-xs sm:text-sm">
-                <div className="font-extrabold text-slate-950">
-                  💡 ทุนจมคืออะไร? ควรใส่อะไรบ้าง / ไม่ต้องใส่อะไร
-                </div>
-                <ul className="mt-2 space-y-1.5">
-                  <li>
-                    <strong className="text-emerald-700">✅ ควรใส่เป็นทุนจม:</strong>{' '}
-                    เงินก้อนที่จ่ายซื้อครั้งเดียวแล้วใช้ซ้ำ เช่น หม้อทอดไฟฟ้า, กระทะ, เตาปิ้ง, เครื่องซีลฝาแก้ว, ถังน้ำแข็ง, ตาชั่ง, ขวดปั๊ม, เครื่องพิมพ์ +{' '}
-                    <em>(ทางเลือก)</em> เงินหมุนสต็อกเปิดร้านล็อตแรก
-                  </li>
-                  <li>
-                    <strong className="text-rose-700">❌ ไม่ต้องใส่ซ้ำในทุนจม:</strong>{' '}
-                    ของกิน-น้ำและของใช้แล้วทิ้งที่ซื้อเติมเรื่อยๆ (นม, กาแฟ, เฟรนช์ฟรายส์, แก้ว, กล่อง, ถ้วยน้ำจิ้ม) เพราะระบบหักเป็นต้นทุนทุกออเดอร์ในแท็บ{' '}
-                    <strong>ราคาของที่ซื้อ</strong> ไปแล้ว
-                  </li>
-                </ul>
-                <p className="mt-2 rounded-xl bg-amber-50/80 px-3 py-2 text-xs font-semibold text-amber-950">
-                  หมายเหตุ: รายการด้านล่างเป็นตัวอย่างตั้งต้นของระบบ — ติ๊กเอาอันที่ไม่ได้ซื้อออก ลบ หรือแก้เป็นราคาที่จ่ายจริงได้เลยครับ
-                </p>
-              </div>
+                  <label className="sm:col-span-12">
+                    <input
+                      type="text"
+                      value={newExpenseNote}
+                      onChange={(e) => setNewExpenseNote(e.target.value)}
+                      placeholder="รายละเอียดบิลเพิ่มเติม (ไม่บังคับ)"
+                      className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-800 placeholder:text-slate-400 focus:border-amber-500 focus:bg-white focus:outline-none"
+                    />
+                  </label>
+                </form>
+              )}
 
               <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
                 {equipment.map((eq) => (
@@ -2900,7 +2922,7 @@ export function SimpleModeView({
                               onChange={(e) =>
                                 onUpdateEquipment(eq.id, { name: e.target.value })
                               }
-                              aria-label={`แก้ไขชื่ออุปกรณ์ ${eq.name}`}
+                              aria-label={`แก้ไขชื่อรายจ่าย ${eq.name}`}
                               className="w-full min-w-0 rounded-lg border border-transparent bg-transparent px-1 py-0.5 text-lg font-extrabold leading-snug text-slate-950 transition hover:border-slate-300 hover:bg-slate-50 focus:border-emerald-500 focus:bg-white focus:px-2 focus:outline-none"
                             />
                           )}
@@ -2913,7 +2935,7 @@ export function SimpleModeView({
                         <button
                           type="button"
                           onClick={() => {
-                            if (window.confirm(`ลบรายการทุนจม "${eq.name}" ใช่ไหม?`)) {
+                            if (window.confirm(`ลบรายจ่าย "${eq.name}" ใช่ไหม?`)) {
                               onDeleteEquipment(eq.id);
                             }
                           }}
@@ -2933,12 +2955,12 @@ export function SimpleModeView({
                       ) : (
                         <label className="block">
                           <span className="text-xs font-bold text-slate-600">
-                            ราคาที่จ่ายไป (บาท)
+                            จำนวนเงินที่จ่ายไป (บาท)
                           </span>
                           <input
                             type="number"
                             min={0}
-                            step={50}
+                            step={0.25}
                             value={eq.cost}
                             onChange={(e) =>
                               onUpdateEquipment(eq.id, {
@@ -2958,6 +2980,210 @@ export function SimpleModeView({
                 ))}
               </div>
             </section>
+
+            {/* Section C: Collapsible Hidden Costs (Waste / Water / Electric / Labor) */}
+            <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
+              <button
+                type="button"
+                onClick={() => setShowHiddenControls((prev) => !prev)}
+                className="flex w-full items-center justify-between gap-3 px-5 py-4 text-left hover:bg-slate-50"
+              >
+                <div>
+                  <div className="text-base font-black text-slate-950">
+                    ⚡ ตั้งค่าต้นทุนแฝงเพิ่มเติม (ของเสีย Waste · น้ำไฟ · ค่าแรง)
+                  </div>
+                  <div className="mt-0.5 text-xs font-semibold text-slate-600 tabular-nums">
+                    สถานะตอนนี้:{' '}
+                    {hiddenCosts.includeHiddenCosts
+                      ? `กำลังหักเพิ่ม +${totalHiddenAvg.toFixed(2)} บ./ออเดอร์ ในกำไรหน้าเมนู`
+                      : `ปิดอยู่ (ไม่หักเพิ่มในหน้าเมนู · ถ้าเปิดจะเพิ่ม +${totalHiddenAvg.toFixed(2)} บ./ออเดอร์)`}
+                  </div>
+                </div>
+                {showHiddenControls ? (
+                  <ChevronUp className="h-5 w-5 shrink-0 text-slate-500" />
+                ) : (
+                  <ChevronDown className="h-5 w-5 shrink-0 text-slate-500" />
+                )}
+              </button>
+
+              {showHiddenControls && (
+                <div className="space-y-4 border-t border-slate-100 p-5">
+                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
+                    <div className="text-xs font-bold text-slate-800 sm:text-sm">
+                      เปิดหักต้นทุนแฝง (+{totalHiddenAvg.toFixed(2)} บ./ออเดอร์) ในกำไรหน้าเมนูด้วยไหม?
+                    </div>
+                    {!isReadOnly && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onUpdateHiddenCosts({
+                            includeHiddenCosts: !hiddenCosts.includeHiddenCosts,
+                          })
+                        }
+                        className={`rounded-xl px-4 py-2 text-xs font-black text-white sm:text-sm ${
+                          hiddenCosts.includeHiddenCosts
+                            ? 'bg-emerald-600 hover:bg-emerald-700'
+                            : 'bg-slate-900 hover:bg-slate-800'
+                        }`}
+                      >
+                        {hiddenCosts.includeHiddenCosts ? 'เปิดหักอยู่ (กดปิด)' : 'กดเปิดหักต้นทุนแฝง'}
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+                    <div className="space-y-3 rounded-2xl border border-slate-200 p-4">
+                      <div className="flex items-center justify-between text-sm font-extrabold">
+                        <span>📊 ยอดขาย/วัน &amp; เผื่อของเสีย (Waste)</span>
+                        <span className="rounded-lg bg-slate-900 px-2.5 py-0.5 text-xs font-black text-white tabular-nums">
+                          {avgWastePerCup.toFixed(2)} บ.
+                        </span>
+                      </div>
+                      <div className="text-xs font-bold text-slate-700">
+                        ยอดขายคาดการณ์: {hiddenCosts.expectedCupsPerDay} ออเดอร์/วัน
+                        <input
+                          type="range"
+                          min={5}
+                          max={150}
+                          step={5}
+                          value={hiddenCosts.expectedCupsPerDay}
+                          onChange={(e) =>
+                            onUpdateHiddenCosts({ expectedCupsPerDay: Number(e.target.value) })
+                          }
+                          className="mt-1 w-full accent-emerald-600"
+                        />
+                      </div>
+                      <div className="text-xs font-bold text-amber-900">
+                        เผื่อของเสีย: {hiddenCosts.wastePercent}% (~{avgWastePerCup.toFixed(2)} บ.)
+                        <input
+                          type="range"
+                          min={0}
+                          max={15}
+                          step={1}
+                          value={hiddenCosts.wastePercent}
+                          onChange={(e) =>
+                            onUpdateHiddenCosts({ wastePercent: Number(e.target.value) })
+                          }
+                          className="mt-1 w-full accent-amber-500"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="space-y-3">
+                      <div className="space-y-2.5 rounded-2xl border border-slate-200 p-4">
+                        <div className="flex items-center justify-between gap-2">
+                          <label className="flex cursor-pointer items-center gap-2 text-sm font-extrabold text-slate-950">
+                            <input
+                              type="checkbox"
+                              checked={includeUtilities}
+                              disabled={isReadOnly}
+                              onChange={(e) =>
+                                onUpdateHiddenCosts({ includeUtilities: e.target.checked })
+                              }
+                              className="h-4 w-4 accent-emerald-600"
+                            />
+                            <span>💡 ค่าน้ำ + ค่าไฟ + ค่าเช่า/อื่นๆ</span>
+                          </label>
+                          <span className="rounded-lg bg-slate-900 px-2.5 py-0.5 text-xs font-black text-white tabular-nums">
+                            {includeUtilities ? `${utilitiesPerCup.toFixed(2)} บ.` : 'ปิดอยู่'}
+                          </span>
+                        </div>
+                        {includeUtilities && (
+                          <div className="grid grid-cols-3 gap-2">
+                            <label>
+                              <span className="text-[11px] font-bold text-slate-600">ค่าน้ำ/เดือน</span>
+                              <input
+                                type="number"
+                                min={0}
+                                step={50}
+                                value={hiddenCosts.monthlyWater}
+                                onChange={(e) =>
+                                  onUpdateHiddenCosts({
+                                    utilitiesMode: 'monthly',
+                                    monthlyWater: Math.max(0, Number(e.target.value) || 0),
+                                  })
+                                }
+                                className="mt-1 w-full rounded-lg border border-slate-300 px-2 py-1.5 text-right text-sm font-black tabular-nums"
+                              />
+                            </label>
+                            <label>
+                              <span className="text-[11px] font-bold text-slate-600">ค่าไฟ/เดือน</span>
+                              <input
+                                type="number"
+                                min={0}
+                                step={50}
+                                value={hiddenCosts.monthlyElectric}
+                                onChange={(e) =>
+                                  onUpdateHiddenCosts({
+                                    utilitiesMode: 'monthly',
+                                    monthlyElectric: Math.max(0, Number(e.target.value) || 0),
+                                  })
+                                }
+                                className="mt-1 w-full rounded-lg border border-slate-300 px-2 py-1.5 text-right text-sm font-black tabular-nums"
+                              />
+                            </label>
+                            <label>
+                              <span className="text-[11px] font-bold text-slate-600">เช่า/อื่นๆ</span>
+                              <input
+                                type="number"
+                                min={0}
+                                step={100}
+                                value={hiddenCosts.monthlyOtherFixed}
+                                onChange={(e) =>
+                                  onUpdateHiddenCosts({
+                                    utilitiesMode: 'monthly',
+                                    monthlyOtherFixed: Math.max(0, Number(e.target.value) || 0),
+                                  })
+                                }
+                                className="mt-1 w-full rounded-lg border border-slate-300 px-2 py-1.5 text-right text-sm font-black tabular-nums"
+                              />
+                            </label>
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="space-y-2.5 rounded-2xl border border-slate-200 p-4">
+                        <div className="flex items-center justify-between gap-2">
+                          <label className="flex cursor-pointer items-center gap-2 text-sm font-extrabold text-slate-950">
+                            <input
+                              type="checkbox"
+                              checked={hiddenCosts.includeLabor}
+                              disabled={isReadOnly}
+                              onChange={(e) =>
+                                onUpdateHiddenCosts({ includeLabor: e.target.checked })
+                              }
+                              className="h-4 w-4 accent-emerald-600"
+                            />
+                            <span>🧑‍🍳 นับค่าแรงด้วย</span>
+                          </label>
+                          <span className="rounded-lg bg-slate-900 px-2.5 py-0.5 text-xs font-black text-white tabular-nums">
+                            {hiddenCosts.includeLabor ? `${laborPerCup.toFixed(2)} บ.` : 'ปิดอยู่'}
+                          </span>
+                        </div>
+                        {hiddenCosts.includeLabor && (
+                          <label className="block">
+                            <span className="text-[11px] font-bold text-slate-600">ค่าแรงต่อวัน (บาท)</span>
+                            <input
+                              type="number"
+                              min={0}
+                              step={50}
+                              value={hiddenCosts.dailyLabor}
+                              onChange={(e) =>
+                                onUpdateHiddenCosts({
+                                  laborMode: 'daily',
+                                  dailyLabor: Math.max(0, Number(e.target.value) || 0),
+                                })
+                              }
+                              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-1.5 text-right text-base font-black tabular-nums"
+                            />
+                          </label>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </section>
           </div>
         )}
 
@@ -2972,6 +3198,129 @@ export function SimpleModeView({
                 </span>
               </div>
             )}
+
+            {/* NEW TOP CARD: Live Pricing & Profit Upgrade Advisor (0% / 5% / 10% Campaign) */}
+            <section className="space-y-4 rounded-2xl border-2 border-sky-300 bg-white p-5 shadow-xs">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <h2 className="text-lg font-black text-slate-950 sm:text-xl">
+                    📈 แผนปรับราคาให้กำไรเยอะขึ้น (เช็กทีละเมนูบน {activePlatform.name})
+                  </h2>
+                  <p className="mt-0.5 text-xs font-medium text-slate-600">
+                    เลือกโปรที่กำลังเปิดจริง + กำไรเป้าหมายต่อแก้ว แล้วกดปรับราคาแนะนำได้ทันทีใน 1 คลิก
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="inline-flex rounded-xl bg-slate-100 p-1 text-xs font-extrabold">
+                    {([0, 5, 10] as const).map((pct) => (
+                      <button
+                        key={`adv-disc-${pct}`}
+                        type="button"
+                        onClick={() => setPricingAdvisorDiscPct(pct)}
+                        className={`rounded-lg px-2.5 py-1.5 transition ${
+                          pricingAdvisorDiscPct === pct
+                            ? 'bg-sky-600 text-white shadow-2xs'
+                            : 'text-slate-700 hover:text-slate-950'
+                        }`}
+                      >
+                        {pct === 0 ? 'ไม่ติดโปร' : `ติดโปร -${pct}%`}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="inline-flex rounded-xl bg-slate-100 p-1 text-xs font-extrabold">
+                    {([10, 15, 20] as const).map((tp) => (
+                      <button
+                        key={`adv-tp-${tp}`}
+                        type="button"
+                        onClick={() => setPricingAdvisorTarget(tp)}
+                        className={`rounded-lg px-2.5 py-1.5 transition ${
+                          pricingAdvisorTarget === tp
+                            ? 'bg-emerald-600 text-white shadow-2xs'
+                            : 'text-slate-700 hover:text-slate-950'
+                        }`}
+                      >
+                        เป้า +{tp}บ.
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              <div className="overflow-x-auto rounded-xl border border-slate-200">
+                <table className="w-full min-w-[540px] text-left text-xs sm:text-sm">
+                  <thead className="bg-slate-50 text-xs font-extrabold text-slate-700">
+                    <tr>
+                      <th className="px-3 py-2.5">เมนู</th>
+                      <th className="px-3 py-2.5 text-right">ราคาตอนนี้</th>
+                      <th className="px-3 py-2.5 text-right">ต้นทุนรวม</th>
+                      <th className="px-3 py-2.5 text-right">
+                        กำไรจริง{pricingAdvisorDiscPct > 0 ? ` (-${pricingAdvisorDiscPct}%)` : ''}
+                      </th>
+                      <th className="px-3 py-2.5 text-right">
+                        ราคาแนะนำ (เป้า +{pricingAdvisorTarget}บ.)
+                      </th>
+                      {!isReadOnly && <th className="px-3 py-2.5 text-right">ปรับเลย</th>}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 tabular-nums">
+                    {(activeMetricsList.length > 0 ? activeMetricsList : metricsList).map((m) => {
+                      const shownPrice = m.effectiveSellingPrice ?? m.menu.sellingPrice;
+                      const cost = hiddenCosts.includeHiddenCosts
+                        ? m.realTotalCost
+                        : m.baselineTotalCost;
+                      const discRate = pricingAdvisorDiscPct / 100;
+                      const profitAfterDisc =
+                        shownPrice * (netReceiveRate - discRate) - cost;
+                      const denom = Math.max(0.1, netReceiveRate - discRate);
+                      const recPrice = Math.ceil((cost + pricingAdvisorTarget) / denom);
+                      const needsBump = shownPrice < recPrice;
+
+                      return (
+                        <tr key={`adv-${m.menu.id}`} className="hover:bg-slate-50/70">
+                          <td className="px-3 py-2 font-bold text-slate-900">{m.menu.name}</td>
+                          <td className="px-3 py-2 text-right font-bold text-slate-800">
+                            {shownPrice} บ.
+                          </td>
+                          <td className="px-3 py-2 text-right text-slate-600">
+                            {cost.toFixed(2)} บ.
+                          </td>
+                          <td
+                            className={`px-3 py-2 text-right font-black ${
+                              profitAfterDisc >= pricingAdvisorTarget
+                                ? 'text-emerald-700'
+                                : profitAfterDisc >= 0
+                                  ? 'text-amber-700'
+                                  : 'text-rose-700'
+                            }`}
+                          >
+                            {profitAfterDisc >= 0 ? '+' : ''}
+                            {profitAfterDisc.toFixed(2)} บ.
+                          </td>
+                          <td className="px-3 py-2 text-right font-black text-sky-700">
+                            {recPrice} บ.
+                          </td>
+                          {!isReadOnly && (
+                            <td className="px-3 py-2 text-right">
+                              {needsBump ? (
+                                <button
+                                  type="button"
+                                  onClick={() => handleSetPlatformPrice(m.menu, recPrice)}
+                                  className="rounded-lg bg-sky-600 px-2.5 py-1 text-xs font-extrabold text-white hover:bg-sky-700"
+                                >
+                                  ปรับเป็น {recPrice} บ.
+                                </button>
+                              ) : (
+                                <span className="text-xs font-bold text-emerald-700">✓ ถึงเป้าแล้ว</span>
+                              )}
+                            </td>
+                          )}
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </section>
 
             {/* CARD 1 (PRIMARY HERO): Promo Advisor (Minimum Order Discount — Best Profit for Drink/Fried/Toast Shops) */}
             <section className="space-y-4 rounded-2xl border-2 border-emerald-300 bg-white p-5 shadow-xs">

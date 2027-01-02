@@ -1,7 +1,7 @@
 import type { IngredientUnitCostResult } from '../lib/calculations';
 import type { Ingredient, PackagingItem, PurchaseCatalogGroup } from '../types/costing';
 
-export type PurchaseCatalogFilter = 'all' | 'drink' | 'fried' | 'toast' | 'shared';
+export type PurchaseCatalogFilter = 'all' | 'drink' | 'fried' | 'toast' | 'shared' | 'pending';
 export type PrimaryCatalogSection = 'drink' | 'fried' | 'toast';
 
 export interface CatalogItemClassification {
@@ -21,6 +21,7 @@ export const PURCHASE_CATALOG_FILTERS: {
   { id: 'fried', label: 'ของทอด', emoji: '🍟', activeClass: 'bg-orange-500 text-white shadow-xs' },
   { id: 'toast', label: 'ขนมปังปิ้ง', emoji: '🍞', activeClass: 'bg-indigo-600 text-white shadow-xs' },
   { id: 'shared', label: 'ของใช้ร่วมกัน', emoji: '♻️', activeClass: 'bg-teal-600 text-white shadow-xs' },
+  { id: 'pending', label: 'รอใส่ราคาจริง', emoji: '⚠️', activeClass: 'bg-amber-600 text-white shadow-xs' },
 ];
 
 export const PURCHASE_GROUP_BADGES: Record<

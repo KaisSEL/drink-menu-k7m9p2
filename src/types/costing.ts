@@ -166,6 +166,15 @@ export interface DailyLogEntry {
   note?: string;
 }
 
+export interface CashReturnEntry {
+  id: string;
+  date: string; // YYYY-MM-DD
+  platform: DeliveryPlatform | 'offline';
+  ordersCount: number;
+  netReceivedBaht: number;
+  note?: string;
+}
+
 export type ActivityCategory = 'menu' | 'ingredient' | 'packaging' | 'settings' | 'note';
 
 export interface ActivityLogEntry {
@@ -190,5 +199,6 @@ export interface AppState {
   grabAdsSim: GrabAdsSimConfig;
   launchChecklist?: Record<string, boolean>;
   dailyLogs?: DailyLogEntry[];
+  cashReturns?: CashReturnEntry[];
   activityLogs?: ActivityLogEntry[];
 }

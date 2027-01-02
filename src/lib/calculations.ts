@@ -1,4 +1,5 @@
 import type {
+  CashReturnEntry,
   ComboSet,
   CupSize,
   DailyLogEntry,
@@ -623,6 +624,67 @@ export function calculateBreakEven(
     breakEvenDays,
     breakEvenMonths,
     chartPoints,
+  };
+}
+
+export interface CashRecoveryResult {
+  totalPaid: number;
+  totalReturned: number;
+  totalLoggedOrders: number;
+  remainingToRecover: number;
+  netSurplus: number;
+  recoveryPct: number;
+  isRecovered: boolean;
+  remainingOrders: number;
+  remainingDays: number;
+}
+
+export function calculateCashRecovery(
+  equipment: EquipmentItem[],
+  cashReturns: CashReturnEntry[],
+  avgProfitPerOrder: number,
+  expectedOrdersPerDay: number
+): CashRecoveryResult {
+  const totalPaid = equipment.reduce(
+    (sum, item) => sum + (item.active ? Math.max(0, item.cost) : 0),
+    0
+  );
+  const totalReturned = cashReturns.reduce(
+    (sum, r) => sum + Math.max(0, r.netReceivedBaht),
+    0
+  );
+  const totalLoggedOrders = cashReturns.reduce(
+    (sum, r) => sum + Math.max(0, r.ordersCount),
+    0
+  );
+  const remainingToRecover = Math.max(0, totalPaid - totalReturned);
+  const netSurplus = totalReturned - totalPaid;
+  const recoveryPct =
+    totalPaid > 0 ? Math.min(100, (totalReturned / totalPaid) * 100) : 100;
+  const isRecovered = totalPaid > 0 && totalReturned >= totalPaid;
+  const remainingOrders =
+    remainingToRecover <= 0
+      ? 0
+      : avgProfitPerOrder > 0
+        ? Math.ceil(remainingToRecover / avgProfitPerOrder)
+        : Infinity;
+  const remainingDays =
+    remainingOrders === 0
+      ? 0
+      : Number.isFinite(remainingOrders) && expectedOrdersPerDay > 0
+        ? Math.ceil(remainingOrders / expectedOrdersPerDay)
+        : Infinity;
+
+  return {
+    totalPaid,
+    totalReturned,
+    totalLoggedOrders,
+    remainingToRecover,
+    netSurplus,
+    recoveryPct,
+    isRecovered,
+    remainingOrders,
+    remainingDays,
   };
 }
 
