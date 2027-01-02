@@ -436,6 +436,7 @@ export function getPackagingCostPerCup(
 }
 
 export function getUtilitiesPerCup(hidden: HiddenCostConfig): number {
+  if (hidden.includeUtilities === false) return 0;
   if (hidden.utilitiesMode === 'per_cup') {
     return Math.max(0, hidden.utilitiesPerCupDirect);
   }

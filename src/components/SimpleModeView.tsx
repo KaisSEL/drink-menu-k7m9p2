@@ -187,6 +187,7 @@ export function SimpleModeView({
   const packagingPerCup20 = getPackagingCostPerCup(packaging, '20oz');
   const packagingPerCup16 = getPackagingCostPerCup(packaging, '16oz');
   const isUsingMakro = packagingPerCup20 < 4.5;
+  const includeUtilities = hiddenCosts.includeUtilities !== false;
   const utilitiesPerCup = getUtilitiesPerCup(hiddenCosts);
   const laborPerCup = getLaborPerCup(hiddenCosts);
   const avgWastePerCup = weighted.avgRawIngredientCost * (hiddenCosts.wastePercent / 100);
@@ -2460,7 +2461,8 @@ export function SimpleModeView({
                   <p className="mt-0.5 text-xs font-semibold text-slate-700 tabular-nums">
                     ต้นทุนแฝงเฉลี่ยตอนนี้:{' '}
                     <strong className="text-slate-950">+{totalHiddenAvg.toFixed(2)} บ./ออเดอร์</strong>{' '}
-                    (ของเสีย {avgWastePerCup.toFixed(2)} + น้ำไฟ {utilitiesPerCup.toFixed(2)}
+                    (ของเสีย {avgWastePerCup.toFixed(2)}
+                    {includeUtilities ? ` + น้ำไฟ ${utilitiesPerCup.toFixed(2)}` : ''}
                     {hiddenCosts.includeLabor ? ` + ค่าแรง ${laborPerCup.toFixed(2)}` : ''})
                   </p>
                 </div>
@@ -2595,106 +2597,127 @@ export function SimpleModeView({
                 <div className="space-y-4">
                   {/* Utilities Card */}
                   <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
-                    <div className="flex items-start justify-between gap-2">
-                      <h3 className="text-lg font-extrabold text-slate-950">
-                        💡 ค่าน้ำ + ค่าไฟ + ค่าเช่า/อื่นๆ
-                      </h3>
-                      <span className="shrink-0 rounded-xl bg-slate-900 px-3 py-1 text-sm font-black text-white tabular-nums">
-                        {utilitiesPerCup.toFixed(2)} บ./ออเดอร์
+                    <div className="flex items-center justify-between gap-2">
+                      <label className="flex cursor-pointer items-center gap-2.5">
+                        <input
+                          type="checkbox"
+                          checked={includeUtilities}
+                          disabled={isReadOnly}
+                          onChange={(e) =>
+                            onUpdateHiddenCosts({ includeUtilities: e.target.checked })
+                          }
+                          className="h-4 w-4 accent-emerald-600"
+                        />
+                        <span className="text-lg font-extrabold text-slate-950">
+                          💡 ค่าน้ำ + ค่าไฟ + ค่าเช่า/อื่นๆ
+                        </span>
+                      </label>
+                      <span
+                        className={`shrink-0 rounded-xl px-3 py-1 text-sm font-black tabular-nums ${
+                          includeUtilities
+                            ? 'bg-slate-900 text-white'
+                            : 'bg-slate-100 text-slate-500'
+                        }`}
+                      >
+                        {includeUtilities ? `${utilitiesPerCup.toFixed(2)} บ./ออเดอร์` : 'ปิดอยู่'}
                       </span>
                     </div>
 
-                    <div className="flex gap-2 text-xs font-extrabold">
-                      <button
-                        type="button"
-                        onClick={() => onUpdateHiddenCosts({ utilitiesMode: 'monthly' })}
-                        className={`flex-1 rounded-xl py-2 transition ${
-                          hiddenCosts.utilitiesMode === 'monthly'
-                            ? 'bg-slate-900 text-white'
-                            : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-                        }`}
-                      >
-                        คิดจากบิลรายเดือน
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onUpdateHiddenCosts({ utilitiesMode: 'per_cup' })}
-                        className={`flex-1 rounded-xl py-2 transition ${
-                          hiddenCosts.utilitiesMode === 'per_cup'
-                            ? 'bg-slate-900 text-white'
-                            : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-                        }`}
-                      >
-                        กรอกต่อออเดอร์ตรงๆ
-                      </button>
-                    </div>
+                    {includeUtilities && (
+                      <>
+                        <div className="flex gap-2 text-xs font-extrabold">
+                          <button
+                            type="button"
+                            onClick={() => onUpdateHiddenCosts({ utilitiesMode: 'monthly' })}
+                            className={`flex-1 rounded-xl py-2 transition ${
+                              hiddenCosts.utilitiesMode === 'monthly'
+                                ? 'bg-slate-900 text-white'
+                                : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                            }`}
+                          >
+                            คิดจากบิลรายเดือน
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onUpdateHiddenCosts({ utilitiesMode: 'per_cup' })}
+                            className={`flex-1 rounded-xl py-2 transition ${
+                              hiddenCosts.utilitiesMode === 'per_cup'
+                                ? 'bg-slate-900 text-white'
+                                : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                            }`}
+                          >
+                            กรอกต่อออเดอร์ตรงๆ
+                          </button>
+                        </div>
 
-                    {hiddenCosts.utilitiesMode === 'monthly' ? (
-                      <div className="grid grid-cols-3 gap-2.5">
-                        <label>
-                          <span className="text-xs font-bold text-slate-600">ค่าน้ำ/เดือน</span>
-                          <input
-                            type="number"
-                            min={0}
-                            step={50}
-                            value={hiddenCosts.monthlyWater}
-                            onChange={(e) =>
-                              onUpdateHiddenCosts({
-                                monthlyWater: Math.max(0, Number(e.target.value) || 0),
-                              })
-                            }
-                            className="mt-1 w-full rounded-xl border border-slate-300 bg-slate-50/50 px-2.5 py-2 text-right text-lg font-black text-slate-950 tabular-nums focus:border-emerald-500 focus:bg-white focus:outline-none"
-                          />
-                        </label>
-                        <label>
-                          <span className="text-xs font-bold text-slate-600">ค่าไฟ/เดือน</span>
-                          <input
-                            type="number"
-                            min={0}
-                            step={50}
-                            value={hiddenCosts.monthlyElectric}
-                            onChange={(e) =>
-                              onUpdateHiddenCosts({
-                                monthlyElectric: Math.max(0, Number(e.target.value) || 0),
-                              })
-                            }
-                            className="mt-1 w-full rounded-xl border border-slate-300 bg-slate-50/50 px-2.5 py-2 text-right text-lg font-black text-slate-950 tabular-nums focus:border-emerald-500 focus:bg-white focus:outline-none"
-                          />
-                        </label>
-                        <label>
-                          <span className="text-xs font-bold text-slate-600">เช่า/อื่นๆ</span>
-                          <input
-                            type="number"
-                            min={0}
-                            step={100}
-                            value={hiddenCosts.monthlyOtherFixed}
-                            onChange={(e) =>
-                              onUpdateHiddenCosts({
-                                monthlyOtherFixed: Math.max(0, Number(e.target.value) || 0),
-                              })
-                            }
-                            className="mt-1 w-full rounded-xl border border-slate-300 bg-slate-50/50 px-2.5 py-2 text-right text-lg font-black text-slate-950 tabular-nums focus:border-emerald-500 focus:bg-white focus:outline-none"
-                          />
-                        </label>
-                      </div>
-                    ) : (
-                      <label className="block">
-                        <span className="text-xs font-bold text-slate-600">
-                          ค่าน้ำ-ค่าไฟต่อออเดอร์ (บาท)
-                        </span>
-                        <input
-                          type="number"
-                          min={0}
-                          step={0.25}
-                          value={hiddenCosts.utilitiesPerCupDirect}
-                          onChange={(e) =>
-                            onUpdateHiddenCosts({
-                              utilitiesPerCupDirect: Math.max(0, Number(e.target.value) || 0),
-                            })
-                          }
-                          className="mt-1 w-full rounded-xl border border-slate-300 bg-slate-50/50 px-3 py-2 text-right text-xl font-black text-slate-950 tabular-nums focus:border-emerald-500 focus:bg-white focus:outline-none"
-                        />
-                      </label>
+                        {hiddenCosts.utilitiesMode === 'monthly' ? (
+                          <div className="grid grid-cols-3 gap-2.5">
+                            <label>
+                              <span className="text-xs font-bold text-slate-600">ค่าน้ำ/เดือน</span>
+                              <input
+                                type="number"
+                                min={0}
+                                step={50}
+                                value={hiddenCosts.monthlyWater}
+                                onChange={(e) =>
+                                  onUpdateHiddenCosts({
+                                    monthlyWater: Math.max(0, Number(e.target.value) || 0),
+                                  })
+                                }
+                                className="mt-1 w-full rounded-xl border border-slate-300 bg-slate-50/50 px-2.5 py-2 text-right text-lg font-black text-slate-950 tabular-nums focus:border-emerald-500 focus:bg-white focus:outline-none"
+                              />
+                            </label>
+                            <label>
+                              <span className="text-xs font-bold text-slate-600">ค่าไฟ/เดือน</span>
+                              <input
+                                type="number"
+                                min={0}
+                                step={50}
+                                value={hiddenCosts.monthlyElectric}
+                                onChange={(e) =>
+                                  onUpdateHiddenCosts({
+                                    monthlyElectric: Math.max(0, Number(e.target.value) || 0),
+                                  })
+                                }
+                                className="mt-1 w-full rounded-xl border border-slate-300 bg-slate-50/50 px-2.5 py-2 text-right text-lg font-black text-slate-950 tabular-nums focus:border-emerald-500 focus:bg-white focus:outline-none"
+                              />
+                            </label>
+                            <label>
+                              <span className="text-xs font-bold text-slate-600">เช่า/อื่นๆ</span>
+                              <input
+                                type="number"
+                                min={0}
+                                step={100}
+                                value={hiddenCosts.monthlyOtherFixed}
+                                onChange={(e) =>
+                                  onUpdateHiddenCosts({
+                                    monthlyOtherFixed: Math.max(0, Number(e.target.value) || 0),
+                                  })
+                                }
+                                className="mt-1 w-full rounded-xl border border-slate-300 bg-slate-50/50 px-2.5 py-2 text-right text-lg font-black text-slate-950 tabular-nums focus:border-emerald-500 focus:bg-white focus:outline-none"
+                              />
+                            </label>
+                          </div>
+                        ) : (
+                          <label className="block">
+                            <span className="text-xs font-bold text-slate-600">
+                              ค่าน้ำ-ค่าไฟต่อออเดอร์ (บาท)
+                            </span>
+                            <input
+                              type="number"
+                              min={0}
+                              step={0.25}
+                              value={hiddenCosts.utilitiesPerCupDirect}
+                              onChange={(e) =>
+                                onUpdateHiddenCosts({
+                                  utilitiesPerCupDirect: Math.max(0, Number(e.target.value) || 0),
+                                })
+                              }
+                              className="mt-1 w-full rounded-xl border border-slate-300 bg-slate-50/50 px-3 py-2 text-right text-xl font-black text-slate-950 tabular-nums focus:border-emerald-500 focus:bg-white focus:outline-none"
+                            />
+                          </label>
+                        )}
+                      </>
                     )}
                   </div>
 
@@ -2820,6 +2843,28 @@ export function SimpleModeView({
                     เพิ่มอุปกรณ์ทุนจม
                   </button>
                 )}
+              </div>
+
+              {/* Plain-Thai Explanation of What Counts as Sunk Cost */}
+              <div className="rounded-2xl border border-slate-200 bg-white p-4 text-xs leading-relaxed text-slate-700 shadow-xs sm:text-sm">
+                <div className="font-extrabold text-slate-950">
+                  💡 ทุนจมคืออะไร? ควรใส่อะไรบ้าง / ไม่ต้องใส่อะไร
+                </div>
+                <ul className="mt-2 space-y-1.5">
+                  <li>
+                    <strong className="text-emerald-700">✅ ควรใส่เป็นทุนจม:</strong>{' '}
+                    เงินก้อนที่จ่ายซื้อครั้งเดียวแล้วใช้ซ้ำ เช่น หม้อทอดไฟฟ้า, กระทะ, เตาปิ้ง, เครื่องซีลฝาแก้ว, ถังน้ำแข็ง, ตาชั่ง, ขวดปั๊ม, เครื่องพิมพ์ +{' '}
+                    <em>(ทางเลือก)</em> เงินหมุนสต็อกเปิดร้านล็อตแรก
+                  </li>
+                  <li>
+                    <strong className="text-rose-700">❌ ไม่ต้องใส่ซ้ำในทุนจม:</strong>{' '}
+                    ของกิน-น้ำและของใช้แล้วทิ้งที่ซื้อเติมเรื่อยๆ (นม, กาแฟ, เฟรนช์ฟรายส์, แก้ว, กล่อง, ถ้วยน้ำจิ้ม) เพราะระบบหักเป็นต้นทุนทุกออเดอร์ในแท็บ{' '}
+                    <strong>ราคาของที่ซื้อ</strong> ไปแล้ว
+                  </li>
+                </ul>
+                <p className="mt-2 rounded-xl bg-amber-50/80 px-3 py-2 text-xs font-semibold text-amber-950">
+                  หมายเหตุ: รายการด้านล่างเป็นตัวอย่างตั้งต้นของระบบ — ติ๊กเอาอันที่ไม่ได้ซื้อออก ลบ หรือแก้เป็นราคาที่จ่ายจริงได้เลยครับ
+                </p>
               </div>
 
               <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">

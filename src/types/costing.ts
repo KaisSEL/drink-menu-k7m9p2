@@ -96,6 +96,7 @@ export interface MenuItem {
 export interface HiddenCostConfig {
   includeHiddenCosts: boolean;
   wastePercent: number; // 0-15% of ingredient cost
+  includeUtilities?: boolean; // default true when omitted
   utilitiesMode: 'monthly' | 'per_cup';
   monthlyWater: number;
   monthlyElectric: number;

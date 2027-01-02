@@ -18,6 +18,7 @@ import {
   getMenuSellingPrice,
   getNetReceiveRate,
   getPackagingCostPerCup,
+  getUtilitiesPerCup,
   simulate30DayLaunch,
   simulateComboSet,
   simulateGrabAdsDaily,
@@ -721,5 +722,11 @@ describe('Phase 3 Operations — Makro Shopping List, Daily P&L Tracker & Export
     // Drink packaging remains completely unaffected
     expect(getPackagingCostPerCup(disposablePkg, '20oz', 'tea')).toBeCloseTo(6.0, 4);
     expect(getPackagingCostPerCup(disposablePkg, '16oz', 'coffee')).toBeCloseTo(5.3, 4);
+  });
+
+  it('zeroes utilities cost when includeUtilities is toggled off and defaults to on when omitted', () => {
+    expect(getUtilitiesPerCup(hiddenCosts)).toBeGreaterThan(0);
+    expect(getUtilitiesPerCup({ ...hiddenCosts, includeUtilities: true })).toBeGreaterThan(0);
+    expect(getUtilitiesPerCup({ ...hiddenCosts, includeUtilities: false })).toBe(0);
   });
 });
