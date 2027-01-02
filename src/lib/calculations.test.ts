@@ -1059,4 +1059,82 @@ describe('Phase 3 Operations — Makro Shopping List, Daily P&L Tracker & Export
     expect(loss.totalRestockReserve).toBe(18);
     expect(loss.totalRealProfitReturned).toBe(-18);
   });
+
+  it('resolves all toast menu IDs to toast-butter.jpg and includes order add-on prices & costs', () => {
+    expect(getMenuImageUrl({ id: 'toast_butter_sugar', name: 'ขนมปังปิ้ง เนยนมน้ำตาล' })).toContain(
+      'menu-images/toast-butter.jpg'
+    );
+    expect(getMenuImageUrl({ id: 'toast_ovaltine', name: 'ขนมปังปิ้ง โอวัลติน' })).toContain(
+      'menu-images/toast-butter.jpg'
+    );
+
+    const friesWithOptions = {
+      id: 'french_fries',
+      name: 'เฟรนช์ฟรายส์ทอด',
+      category: 'fried' as const,
+      sellingPrice: 49,
+      cupSize: '20oz' as const,
+      active: true,
+      recipe: [
+        { ingredientId: 'fries_frozen', amount: 150, unit: 'g' as const },
+        { ingredientId: 'frying_oil', amount: 30, unit: 'ml' as const },
+      ],
+      addOns: [
+        { id: 'ao_fries_cheese', name: 'แยกซอสชีส (1 ถ้วย 30 ก.)', extraPrice: 15, extraCost: 2.5, enabled: true },
+        { id: 'ao_fries_mayo', name: 'แยกซอสมายองเนส (1 ถ้วย 30 ก.)', extraPrice: 10, extraCost: 2.32, enabled: true },
+        { id: 'ao_disabled', name: 'ปิดไว้', extraPrice: 50, extraCost: 5, enabled: false },
+      ],
+    };
+
+    const baseRes = calculateOrderSummary(
+      {
+        lines: [{ menuId: 'french_fries', quantity: 1 }],
+        platform: 'grab',
+        discountMode: 'none',
+        discountValue: 0,
+        adCostBaht: 0,
+        includeHiddenCosts: false,
+      },
+      [friesWithOptions],
+      ingredients,
+      packaging,
+      settings,
+      hiddenCosts
+    );
+
+    const withAddOnsRes = calculateOrderSummary(
+      {
+        lines: [
+          {
+            menuId: 'french_fries',
+            quantity: 1,
+            addOnCounts: { ao_fries_cheese: 1, ao_fries_mayo: 1, ao_disabled: 2 },
+          },
+        ],
+        platform: 'grab',
+        discountMode: 'none',
+        discountValue: 0,
+        adCostBaht: 0,
+        includeHiddenCosts: false,
+      },
+      [friesWithOptions],
+      ingredients,
+      packaging,
+      settings,
+      hiddenCosts
+    );
+
+    expect(withAddOnsRes.grossSales).toBeCloseTo(49 + 15 + 10, 2);
+    expect(withAddOnsRes.items[0].addOnsGrossSales).toBeCloseTo(25, 2);
+    expect(withAddOnsRes.items[0].addOnsCost).toBeCloseTo(4.82, 2);
+    expect(withAddOnsRes.items[0].selectedAddOns).toHaveLength(2);
+    expect(withAddOnsRes.gpTotalBaht).toBeCloseTo(74 * 0.321, 3);
+    expect(withAddOnsRes.netPayoutToBank).toBeCloseTo(74 * 0.679, 3);
+    expect(withAddOnsRes.totalShopCost).toBeCloseTo(baseRes.totalShopCost + 4.82, 3);
+    expect(withAddOnsRes.netProfit).toBeCloseTo(
+      withAddOnsRes.netPayoutToBank - withAddOnsRes.totalShopCost,
+      3
+    );
+    expect(withAddOnsRes.netProfit - baseRes.netProfit).toBeCloseTo(25 * 0.679 - 4.82, 3);
+  });
 });

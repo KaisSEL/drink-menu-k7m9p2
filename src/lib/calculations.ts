@@ -1253,6 +1253,7 @@ export function evaluateDailyLogs(
 export interface OrderLineInput {
   menuId: string;
   quantity: number;
+  addOnCounts?: Record<string, number>;
 }
 
 export interface OrderCalcInput {
@@ -1264,6 +1265,14 @@ export interface OrderCalcInput {
   adCostBaht: number;
   extraFeeBaht?: number;
   includeHiddenCosts: boolean;
+}
+
+export interface OrderLineAddOnEvaluated {
+  id: string;
+  name: string;
+  count: number;
+  extraPrice: number;
+  extraCost: number;
 }
 
 export interface OrderLineEvaluated {
@@ -1279,6 +1288,9 @@ export interface OrderLineEvaluated {
   unitHiddenCost: number;
   unitActiveCost: number;
   lineCost: number;
+  selectedAddOns: OrderLineAddOnEvaluated[];
+  addOnsGrossSales: number;
+  addOnsCost: number;
   hasMissingPrice: boolean;
   missingPriceNames: string[];
 }
@@ -1368,14 +1380,37 @@ export function calculateOrderSummary(
       input.platform === 'offline'
         ? menu.sellingPrice
         : getMenuSellingPrice(menu, input.platform);
-    const lineGrossSales = unitPrice * qty;
+
+    const enabledAddOns = (menu.addOns ?? []).filter((a) => a.enabled);
+    const selectedAddOns: OrderLineAddOnEvaluated[] = [];
+    let addOnsGrossSales = 0;
+    let addOnsCost = 0;
+    if (line.addOnCounts && enabledAddOns.length > 0) {
+      for (const addOn of enabledAddOns) {
+        const cnt = Math.max(0, Math.floor(line.addOnCounts[addOn.id] || 0));
+        if (cnt <= 0) continue;
+        const ePrice = Math.max(0, addOn.extraPrice || 0);
+        const eCost = Math.max(0, addOn.extraCost || 0);
+        selectedAddOns.push({
+          id: addOn.id,
+          name: addOn.name,
+          count: cnt,
+          extraPrice: ePrice,
+          extraCost: eCost,
+        });
+        addOnsGrossSales += ePrice * cnt;
+        addOnsCost += eCost * cnt;
+      }
+    }
+
+    const lineGrossSales = unitPrice * qty + addOnsGrossSales;
     const unitIngredientCost = metrics.rawIngredientCost + metrics.extraCostPerCup;
     const unitPackagingCost = metrics.packagingCost;
     const unitHiddenCost = input.includeHiddenCosts ? metrics.totalHiddenCost : 0;
     const unitActiveCost = input.includeHiddenCosts
       ? metrics.realTotalCost
       : metrics.baselineTotalCost;
-    const lineCost = unitActiveCost * qty;
+    const lineCost = unitActiveCost * qty + addOnsCost;
 
     const cupSize = menu.cupSize ?? '20oz';
     const lineMissing = new Set<string>();
@@ -1413,13 +1448,16 @@ export function calculateOrderSummary(
       unitHiddenCost,
       unitActiveCost,
       lineCost,
+      selectedAddOns,
+      addOnsGrossSales,
+      addOnsCost,
       hasMissingPrice: missingPriceNames.length > 0,
       missingPriceNames,
     });
 
     totalUnits += qty;
     grossSales += lineGrossSales;
-    totalIngredientCost += unitIngredientCost * qty;
+    totalIngredientCost += unitIngredientCost * qty + addOnsCost;
     totalPackagingCost += unitPackagingCost * qty;
     totalHiddenCost += unitHiddenCost * qty;
     totalShopCost += lineCost;

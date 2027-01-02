@@ -30,8 +30,10 @@ const MENU_ID_TO_IMAGE: Record<string, string> = {
   wonton_fried: 'fried-wonton.jpg',
   toast_butter: 'toast-butter.jpg',
   toast_butter_milk: 'toast-butter.jpg',
+  toast_butter_sugar: 'toast-butter.jpg',
   toast_blueberry: 'toast-butter.jpg',
   toast_chocolate: 'toast-butter.jpg',
+  toast_ovaltine: 'toast-butter.jpg',
 };
 
 const NAME_KEYWORD_TO_IMAGE: Array<[string[], string]> = [

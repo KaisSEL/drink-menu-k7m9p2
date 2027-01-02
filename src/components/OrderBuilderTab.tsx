@@ -115,6 +115,7 @@ export function OrderBuilderTab({
   const [groupFilter, setGroupFilter] = useState<MenuMainGroup>('all');
   const [search, setSearch] = useState('');
   const [cart, setCart] = useState<Record<string, number>>({});
+  const [cartAddOns, setCartAddOns] = useState<Record<string, Record<string, number>>>({});
 
   // Order promo / ad controls
   const [discountMode, setDiscountMode] = useState<DiscountMode>('none');
@@ -183,8 +184,12 @@ export function OrderBuilderTab({
     () =>
       Object.entries(cart)
         .filter(([, qty]) => qty > 0)
-        .map(([menuId, quantity]) => ({ menuId, quantity })),
-    [cart]
+        .map(([menuId, quantity]) => ({
+          menuId,
+          quantity,
+          addOnCounts: cartAddOns[menuId],
+        })),
+    [cart, cartAddOns]
   );
 
   const summary = useMemo(
@@ -223,7 +228,13 @@ export function OrderBuilderTab({
   const autoSummaryNote = useMemo(() => {
     if (summary.items.length === 0) return '';
     const itemText = summary.items
-      .map((it) => `${it.menuName} ×${it.quantity}`)
+      .map((it) => {
+        const aoText =
+          it.selectedAddOns.length > 0
+            ? ` (+${it.selectedAddOns.map((a) => `${a.name} ×${a.count}`).join(', ')})`
+            : '';
+        return `${it.menuName} ×${it.quantity}${aoText}`;
+      })
       .join(', ');
     const profitSign = summary.netProfit >= 0 ? '+' : '';
     const extras: string[] = [];
@@ -248,6 +259,7 @@ export function OrderBuilderTab({
 
   const setQty = (menuId: string, nextQty: number) => {
     setSavedNotice(null);
+    setPayoutTouched(false);
     setCart((prev) => {
       if (nextQty <= 0) {
         const copy = { ...prev };
@@ -255,6 +267,30 @@ export function OrderBuilderTab({
         return copy;
       }
       return { ...prev, [menuId]: nextQty };
+    });
+    if (nextQty <= 0) {
+      setCartAddOns((prev) => {
+        if (!prev[menuId]) return prev;
+        const copy = { ...prev };
+        delete copy[menuId];
+        return copy;
+      });
+    }
+  };
+
+  const adjustAddOn = (menuId: string, addOnId: string, delta: number) => {
+    setSavedNotice(null);
+    setPayoutTouched(false);
+    setCartAddOns((prev) => {
+      const currentMap = prev[menuId] ?? {};
+      const nextCount = Math.max(0, (currentMap[addOnId] ?? 0) + delta);
+      const nextMap = { ...currentMap };
+      if (nextCount <= 0) {
+        delete nextMap[addOnId];
+      } else {
+        nextMap[addOnId] = nextCount;
+      }
+      return { ...prev, [menuId]: nextMap };
     });
   };
 
@@ -268,6 +304,7 @@ export function OrderBuilderTab({
 
   const clearOrder = () => {
     setCart({});
+    setCartAddOns({});
     setDiscountMode('none');
     setDiscountValue(0);
     setAdCostBaht(0);
@@ -609,66 +646,119 @@ export function OrderBuilderTab({
               </div>
             ) : (
               <>
-                <div className="max-h-60 space-y-2 overflow-y-auto pr-1">
+                <div className="max-h-80 space-y-2 overflow-y-auto pr-1">
                   {summary.items.map((item) => {
                     const menu = menuMap.get(item.menuId);
                     const img = menu ? getMenuImageUrl(menu) : null;
+                    const enabledAddOns = (menu?.addOns ?? []).filter((a) => a.enabled);
+                    const selectedMap = cartAddOns[item.menuId] ?? {};
                     return (
                       <div
                         key={item.menuId}
-                        className="flex items-center justify-between gap-2 rounded-xl border border-slate-100 bg-slate-50/80 p-2"
+                        className="space-y-2 rounded-xl border border-slate-100 bg-slate-50/80 p-2.5"
                       >
-                        <div className="flex min-w-0 items-center gap-2.5">
-                          {img && (
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex min-w-0 items-center gap-2.5">
+                            {img && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  onOpenPreviewImage({ src: img, name: item.menuName })
+                                }
+                                className="shrink-0 overflow-hidden rounded-lg border border-white shadow-2xs"
+                                title="แตะดูรูปใหญ่"
+                              >
+                                <img
+                                  src={img}
+                                  alt={item.menuName}
+                                  className="h-10 w-10 object-cover"
+                                />
+                              </button>
+                            )}
+                            <div className="min-w-0">
+                              <div className="truncate text-sm font-extrabold text-slate-950">
+                                {item.menuName}
+                              </div>
+                              <div className="text-xs font-semibold text-slate-500 tabular-nums">
+                                {item.unitPrice} บ. × {item.quantity}
+                                {item.addOnsGrossSales > 0 && (
+                                  <span className="text-indigo-700">
+                                    {' '}
+                                    + Option {item.addOnsGrossSales} บ.
+                                  </span>
+                                )}{' '}
+                                ={' '}
+                                <strong className="text-slate-900">
+                                  {item.lineGrossSales} บ.
+                                </strong>
+                              </div>
+                            </div>
+                          </div>
+
+                          <div className="flex shrink-0 items-center gap-1">
                             <button
                               type="button"
-                              onClick={() =>
-                                onOpenPreviewImage({ src: img, name: item.menuName })
-                              }
-                              className="shrink-0 overflow-hidden rounded-lg border border-white shadow-2xs"
-                              title="แตะดูรูปใหญ่"
+                              onClick={() => decrement(item.menuId)}
+                              aria-label={`ลด ${item.menuName}`}
+                              className="flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-100"
                             >
-                              <img
-                                src={img}
-                                alt={item.menuName}
-                                className="h-10 w-10 object-cover"
-                              />
+                              <Minus className="h-3.5 w-3.5" />
                             </button>
-                          )}
-                          <div className="min-w-0">
-                            <div className="truncate text-sm font-extrabold text-slate-950">
-                              {item.menuName}
-                            </div>
-                            <div className="text-xs font-semibold text-slate-500 tabular-nums">
-                              {item.unitPrice} บ. × {item.quantity} ={' '}
-                              <strong className="text-slate-900">
-                                {item.lineGrossSales} บ.
-                              </strong>
-                            </div>
+                            <span className="w-6 text-center text-sm font-black tabular-nums">
+                              {item.quantity}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => increment(item.menuId)}
+                              aria-label={`เพิ่ม ${item.menuName}`}
+                              className="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-600 text-white hover:bg-emerald-700"
+                            >
+                              <Plus className="h-3.5 w-3.5" />
+                            </button>
                           </div>
                         </div>
 
-                        <div className="flex shrink-0 items-center gap-1">
-                          <button
-                            type="button"
-                            onClick={() => decrement(item.menuId)}
-                            aria-label={`ลด ${item.menuName}`}
-                            className="flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-100"
-                          >
-                            <Minus className="h-3.5 w-3.5" />
-                          </button>
-                          <span className="w-6 text-center text-sm font-black tabular-nums">
-                            {item.quantity}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => increment(item.menuId)}
-                            aria-label={`เพิ่ม ${item.menuName}`}
-                            className="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-600 text-white hover:bg-emerald-700"
-                          >
-                            <Plus className="h-3.5 w-3.5" />
-                          </button>
-                        </div>
+                        {enabledAddOns.length > 0 && (
+                          <div className="flex flex-wrap items-center gap-1.5 border-t border-slate-200/70 pt-2">
+                            <span className="text-[11px] font-extrabold text-indigo-900">
+                              ✨ Option:
+                            </span>
+                            {enabledAddOns.map((ao) => {
+                              const cnt = selectedMap[ao.id] ?? 0;
+                              return cnt > 0 ? (
+                                <span
+                                  key={ao.id}
+                                  className="inline-flex items-center gap-1 rounded-lg bg-indigo-600 px-2 py-0.5 text-[11px] font-bold text-white tabular-nums"
+                                >
+                                  <button
+                                    type="button"
+                                    onClick={() => adjustAddOn(item.menuId, ao.id, -1)}
+                                    aria-label={`ลด ${ao.name}`}
+                                    className="rounded px-1 hover:bg-white/20"
+                                  >
+                                    −
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => adjustAddOn(item.menuId, ao.id, 1)}
+                                    className="text-left"
+                                  >
+                                    {ao.name} (+{ao.extraPrice}บ.) ×{cnt}
+                                  </button>
+                                </span>
+                              ) : (
+                                <button
+                                  key={ao.id}
+                                  type="button"
+                                  onClick={() => adjustAddOn(item.menuId, ao.id, 1)}
+                                  className="rounded-lg border border-indigo-200 bg-white px-2 py-0.5 text-[11px] font-bold text-indigo-800 hover:bg-indigo-50 tabular-nums"
+                                >
+                                  + {ao.name} (+{ao.extraPrice}บ.)
+                                </button>
+                              );
+                            })}
+                          </div>
+                        )}
                       </div>
                     );
                   })}
@@ -1080,6 +1170,15 @@ export function OrderBuilderTab({
                                 </li>
                               ))}
                             </ul>
+
+                            {item.selectedAddOns.length > 0 && (
+                              <div className="rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1.5 text-xs font-bold text-indigo-950">
+                                ✨ Option เสริมที่ลูกค้าสั่ง:{' '}
+                                {item.selectedAddOns
+                                  .map((ao) => `${ao.name} ×${ao.count}`)
+                                  .join(', ')}
+                              </div>
+                            )}
 
                             {menu.brewSteps && (
                               <p className="rounded-lg bg-slate-50 p-2 text-xs leading-relaxed text-slate-700">

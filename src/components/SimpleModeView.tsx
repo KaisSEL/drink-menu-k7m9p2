@@ -69,6 +69,7 @@ import type {
   EquipmentItem,
   HiddenCostConfig,
   Ingredient,
+  MenuAddOn,
   MenuCategory,
   MenuItem,
   MenuMainGroup,
@@ -947,6 +948,34 @@ export function SimpleModeView({
   const handleRemoveRecipeLine = (menu: MenuItem, index: number) => {
     onUpdateMenu(menu.id, {
       recipe: menu.recipe.filter((_, i) => i !== index),
+    });
+  };
+
+  const handleUpdateAddOn = (
+    menu: MenuItem,
+    addOnId: string,
+    patch: Partial<MenuAddOn>
+  ) => {
+    const next = (menu.addOns ?? []).map((ao) =>
+      ao.id === addOnId ? { ...ao, ...patch } : ao
+    );
+    onUpdateMenu(menu.id, { addOns: next });
+  };
+
+  const handleAddAddOn = (menu: MenuItem) => {
+    const next: MenuAddOn = {
+      id: `ao_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+      name: 'แยกซอสเสริม',
+      extraPrice: 10,
+      extraCost: 2,
+      enabled: true,
+    };
+    onUpdateMenu(menu.id, { addOns: [...(menu.addOns ?? []), next] });
+  };
+
+  const handleRemoveAddOn = (menu: MenuItem, addOnId: string) => {
+    onUpdateMenu(menu.id, {
+      addOns: (menu.addOns ?? []).filter((ao) => ao.id !== addOnId),
     });
   };
 
@@ -1900,6 +1929,48 @@ export function SimpleModeView({
                                 </div>
                               </div>
 
+                              {/* Active Add-on / Option Pills Strip */}
+                              {(() => {
+                                const enabledAddOns = m.addOnMetrics.filter((a) => a.addOn.enabled);
+                                if (enabledAddOns.length === 0) return null;
+                                return (
+                                  <div className="px-4 pb-2.5 sm:px-5">
+                                    <div className="rounded-xl border border-indigo-200/80 bg-indigo-50/60 px-3 py-2">
+                                      <div className="text-[11px] font-extrabold text-indigo-900">
+                                        ✨ Option เสริม ({enabledAddOns.length})
+                                      </div>
+                                      <div className="mt-1 flex flex-wrap gap-1.5">
+                                        {enabledAddOns.map((am) => (
+                                          <span
+                                            key={am.addOn.id}
+                                            className={`inline-flex items-center gap-1 rounded-lg px-2 py-0.5 text-[11px] font-bold tabular-nums ${
+                                              am.isLoss
+                                                ? 'bg-rose-100 text-rose-900'
+                                                : 'bg-white text-slate-800 ring-1 ring-indigo-200'
+                                            }`}
+                                          >
+                                            <span>{am.addOn.name}</span>
+                                            <span className="font-black text-indigo-700">
+                                              +{am.addOn.extraPrice}บ.
+                                            </span>
+                                            <span
+                                              className={
+                                                am.isLoss
+                                                  ? 'font-black text-rose-700'
+                                                  : 'font-extrabold text-emerald-700'
+                                              }
+                                            >
+                                              (กำไร {am.netProfit >= 0 ? '+' : ''}
+                                              {am.netProfit.toFixed(1)})
+                                            </span>
+                                          </span>
+                                        ))}
+                                      </div>
+                                    </div>
+                                  </div>
+                                );
+                              })()}
+
                               {/* Clean Recipe Toggle Button */}
                               <div className="px-4 pb-4 sm:px-5 sm:pb-5">
                                 <button
@@ -2080,6 +2151,154 @@ export function SimpleModeView({
                                         </div>
                                       </div>
                                     )}
+
+                                    {/* Add-ons / Options เสริม Editor */}
+                                    <div className="space-y-2 border-t border-slate-200 pt-2.5">
+                                      <div className="flex items-center justify-between gap-2">
+                                        <span className="text-xs font-extrabold text-indigo-950">
+                                          ✨ Option เสริม / แยกซอส (บวกเงินเพิ่ม)
+                                        </span>
+                                        {!isReadOnly && (
+                                          <button
+                                            type="button"
+                                            onClick={() => handleAddAddOn(m.menu)}
+                                            className="inline-flex items-center gap-1 rounded-lg bg-indigo-50 px-2.5 py-1 text-[11px] font-bold text-indigo-800 hover:bg-indigo-100"
+                                          >
+                                            <Plus className="h-3 w-3" />
+                                            เพิ่ม Option
+                                          </button>
+                                        )}
+                                      </div>
+
+                                      {m.addOnMetrics.length === 0 ? (
+                                        <p className="text-[11px] font-medium text-slate-500">
+                                          ไม่มี Option เสริม (คิดราคาเหมารวมในเมนูหลักแล้ว)
+                                        </p>
+                                      ) : (
+                                        <div className="space-y-2">
+                                          {m.addOnMetrics.map((am) =>
+                                            isReadOnly ? (
+                                              <div
+                                                key={am.addOn.id}
+                                                className="flex items-center justify-between gap-2 rounded-xl bg-indigo-50/60 px-3 py-2 text-xs"
+                                              >
+                                                <span className="font-bold text-slate-800">
+                                                  {am.addOn.name}
+                                                </span>
+                                                <span className="shrink-0 font-bold tabular-nums">
+                                                  +{am.addOn.extraPrice} บ.{' '}
+                                                  <span className="text-emerald-700">
+                                                    (กำไร {am.netProfit >= 0 ? '+' : ''}
+                                                    {am.netProfit.toFixed(2)} บ.)
+                                                  </span>
+                                                </span>
+                                              </div>
+                                            ) : (
+                                              <div
+                                                key={am.addOn.id}
+                                                className={`space-y-1.5 rounded-xl border p-2.5 text-xs ${
+                                                  am.addOn.enabled
+                                                    ? 'border-indigo-200 bg-indigo-50/40'
+                                                    : 'border-slate-200 bg-slate-50 opacity-60'
+                                                }`}
+                                              >
+                                                <div className="flex items-center gap-2">
+                                                  <input
+                                                    type="checkbox"
+                                                    checked={am.addOn.enabled}
+                                                    onChange={(e) =>
+                                                      handleUpdateAddOn(m.menu, am.addOn.id, {
+                                                        enabled: e.target.checked,
+                                                      })
+                                                    }
+                                                    aria-label={`เปิดใช้ ${am.addOn.name}`}
+                                                    className="h-4 w-4 accent-indigo-600"
+                                                  />
+                                                  <input
+                                                    type="text"
+                                                    value={am.addOn.name}
+                                                    onChange={(e) =>
+                                                      handleUpdateAddOn(m.menu, am.addOn.id, {
+                                                        name: e.target.value,
+                                                      })
+                                                    }
+                                                    className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-2 py-1 font-bold text-slate-900"
+                                                  />
+                                                  <button
+                                                    type="button"
+                                                    onClick={() =>
+                                                      handleRemoveAddOn(m.menu, am.addOn.id)
+                                                    }
+                                                    aria-label={`ลบ Option ${am.addOn.name}`}
+                                                    className="rounded-lg p-1 text-slate-400 hover:bg-rose-100 hover:text-rose-600"
+                                                  >
+                                                    <Trash2 className="h-3.5 w-3.5" />
+                                                  </button>
+                                                </div>
+                                                <div className="flex flex-wrap items-center gap-2 pl-6 tabular-nums">
+                                                  <label className="flex items-center gap-1">
+                                                    <span className="text-[11px] font-bold text-slate-600">
+                                                      +ขาย
+                                                    </span>
+                                                    <input
+                                                      type="number"
+                                                      min={0}
+                                                      step={1}
+                                                      value={am.addOn.extraPrice}
+                                                      onChange={(e) =>
+                                                        handleUpdateAddOn(m.menu, am.addOn.id, {
+                                                          extraPrice: Math.max(
+                                                            0,
+                                                            Number(e.target.value) || 0
+                                                          ),
+                                                        })
+                                                      }
+                                                      className="w-14 rounded-lg border border-slate-300 bg-white px-1.5 py-0.5 text-right font-black text-slate-900"
+                                                    />
+                                                    <span className="text-[11px] text-slate-500">
+                                                      บ.
+                                                    </span>
+                                                  </label>
+                                                  <label className="flex items-center gap-1">
+                                                    <span className="text-[11px] font-bold text-slate-600">
+                                                      ต้นทุน
+                                                    </span>
+                                                    <input
+                                                      type="number"
+                                                      min={0}
+                                                      step={0.1}
+                                                      value={am.addOn.extraCost}
+                                                      onChange={(e) =>
+                                                        handleUpdateAddOn(m.menu, am.addOn.id, {
+                                                          extraCost: Math.max(
+                                                            0,
+                                                            Number(e.target.value) || 0
+                                                          ),
+                                                        })
+                                                      }
+                                                      className="w-16 rounded-lg border border-slate-300 bg-white px-1.5 py-0.5 text-right font-black text-slate-900"
+                                                    />
+                                                    <span className="text-[11px] text-slate-500">
+                                                      บ.
+                                                    </span>
+                                                  </label>
+                                                  <span
+                                                    className={`ml-auto font-black ${
+                                                      am.isLoss
+                                                        ? 'text-rose-700'
+                                                        : 'text-emerald-700'
+                                                    }`}
+                                                  >
+                                                    กำไร {am.netProfit >= 0 ? '+' : ''}
+                                                    {am.netProfit.toFixed(2)} บ.
+                                                  </span>
+                                                </div>
+                                              </div>
+                                            )
+                                          )}
+                                        </div>
+                                      )}
+                                    </div>
                                   </div>
                                 )}
                               </div>
