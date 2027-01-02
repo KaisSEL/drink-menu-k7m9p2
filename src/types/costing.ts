@@ -21,6 +21,7 @@ export type MenuCategory =
 export type MenuMainGroup = 'all' | 'drink' | 'fried' | 'other';
 export type CupSize = '16oz' | '20oz';
 export type PackagingScope = 'all' | '16oz' | '20oz' | 'fried';
+export type PurchaseCatalogGroup = 'drink' | 'fries' | 'wonton' | 'toast';
 export type DeliveryPlatform = 'grab' | 'lineman' | 'shopeefood';
 
 export interface StoreSettings {
@@ -43,6 +44,7 @@ export interface Ingredient {
   yieldMlPerPiece?: number; // e.g., 17.5 for fresh lime
   gramsPerTbsp?: number; // for powder/sugar recipes using tbsp
   isEstimated: boolean;
+  usageGroups?: PurchaseCatalogGroup[];
   note?: string;
 }
 
@@ -55,6 +57,7 @@ export interface PackagingItem {
   active: boolean;
   isEstimated: boolean;
   appliesTo?: PackagingScope;
+  usageGroups?: PurchaseCatalogGroup[];
   note?: string;
 }
 

@@ -14,6 +14,7 @@ import {
   calculateWeightedAverages,
   evaluateDailyLogs,
   getEffectiveGpRate,
+  getIngredientUnitCost,
   getMenuSellingPrice,
   getNetReceiveRate,
   getPackagingCostPerCup,
@@ -22,6 +23,11 @@ import {
   simulateGrabAdsDaily,
   simulateSingleCupPromo,
 } from './calculations';
+import {
+  formatIngredientQuickUnitCost,
+  getIngredientCatalogInfo,
+  getPackagingCatalogInfo,
+} from '../data/purchaseCatalog';
 import {
   buildDailyLogsCsv,
   buildMenuCsv,
@@ -552,5 +558,116 @@ describe('Phase 3 Operations — Makro Shopping List, Daily P&L Tracker & Export
     expect(grabRes.effectiveSellingPrice).toBe(45);
     expect(shopeeRes.effectiveSellingPrice).toBe(48);
     expect(shopeeRes.baselineNetProfit).toBeGreaterThan(grabRes.baselineNetProfit);
+  });
+
+  it('separates purchase catalog cleanly into drink, fried (fries/wonton), toast, and shared items', () => {
+    const thaiTeaIng = ingredients.find((i) => i.id === 'thai_tea')!;
+    const condensedIng = ingredients.find((i) => i.id === 'sweetened_cond')!;
+    const friesIng = ingredients.find((i) => i.id === 'fries_frozen')!;
+    const oilIng = ingredients.find((i) => i.id === 'frying_oil')!;
+    const cupPkg = packaging.find((p) => p.id === 'cup_20oz')!;
+    const boxPkg = packaging.find((p) => p.id === 'fried_box')!;
+
+    expect(getIngredientCatalogInfo(thaiTeaIng)).toEqual({
+      primarySection: 'drink',
+      groups: ['drink'],
+      isShared: false,
+    });
+    expect(getIngredientCatalogInfo(condensedIng)).toEqual({
+      primarySection: 'drink',
+      groups: ['drink', 'toast'],
+      isShared: true,
+    });
+    expect(getIngredientCatalogInfo(friesIng)).toEqual({
+      primarySection: 'fried',
+      groups: ['fries'],
+      isShared: false,
+    });
+    expect(getIngredientCatalogInfo(oilIng)).toEqual({
+      primarySection: 'fried',
+      groups: ['fries', 'wonton'],
+      isShared: true,
+    });
+    expect(
+      getIngredientCatalogInfo({
+        id: 'wonton_wrapper',
+        name: 'บางกอก แผ่นเกี๊ยวเหลือง',
+        category: 'fresh',
+        packPrice: 39,
+        packSize: 500,
+        packUnit: 'g',
+        calcUnit: 'g',
+        isEstimated: false,
+      })
+    ).toEqual({
+      primarySection: 'fried',
+      groups: ['wonton'],
+      isShared: false,
+    });
+    expect(
+      getIngredientCatalogInfo({
+        id: 'blueberry_filling',
+        name: 'BF ฟิลลิ่งบลูเบอร์รี่',
+        category: 'topping',
+        packPrice: 47,
+        packSize: 900,
+        packUnit: 'g',
+        calcUnit: 'g',
+        isEstimated: false,
+      })
+    ).toEqual({
+      primarySection: 'toast',
+      groups: ['toast'],
+      isShared: false,
+    });
+    expect(getPackagingCatalogInfo(cupPkg).primarySection).toBe('drink');
+    expect(getPackagingCatalogInfo(boxPkg)).toEqual({
+      primarySection: 'fried',
+      groups: ['fries', 'wonton', 'toast'],
+      isShared: true,
+    });
+  });
+
+  it('formats quick unit costs properly for grams (100 ก.), ml (30 มล.), tbsp, and pieces', () => {
+    const friesIng = {
+      id: 'fries_frozen',
+      name: 'มันฝรั่งเส้นตรง',
+      category: 'fresh' as const,
+      packPrice: 105,
+      packSize: 2000,
+      packUnit: 'g' as const,
+      calcUnit: 'g' as const,
+      isEstimated: false,
+    };
+    const syrupIng = {
+      id: 'orange_syrup',
+      name: 'ติ่งฟง น้ำส้ม',
+      category: 'syrup' as const,
+      packPrice: 76,
+      packSize: 760,
+      packUnit: 'ml' as const,
+      calcUnit: 'ml' as const,
+      isEstimated: false,
+    };
+    const breadIng = {
+      id: 'toast_bread',
+      name: 'ขนมปังแผ่นหนา',
+      category: 'fresh' as const,
+      packPrice: 45,
+      packSize: 10,
+      packUnit: 'piece' as const,
+      calcUnit: 'piece' as const,
+      isEstimated: true,
+    };
+
+    expect(formatIngredientQuickUnitCost(friesIng, getIngredientUnitCost(friesIng))).toBe(
+      '100 ก. = 5.25 บ.'
+    );
+    expect(formatIngredientQuickUnitCost(syrupIng, getIngredientUnitCost(syrupIng))).toBe(
+      '30 มล. = 3.00 บ.'
+    );
+    expect(formatIngredientQuickUnitCost(breadIng, getIngredientUnitCost(breadIng))).toBe(
+      'ชิ้นละ 4.50 บ.'
+    );
   });
 });

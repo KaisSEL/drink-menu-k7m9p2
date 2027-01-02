@@ -37,6 +37,17 @@ import {
 } from '../data/platforms';
 import { getMenuImageUrl } from '../data/menuImages';
 import {
+  formatIngredientQuickUnitCost,
+  getFriedIngredientSortOrder,
+  getIngredientCatalogInfo,
+  getPackagingCatalogInfo,
+  PURCHASE_CATALOG_FILTERS,
+  PURCHASE_GROUP_BADGES,
+  SHARED_EQUIPMENT_GUIDE,
+  type CatalogItemClassification,
+  type PurchaseCatalogFilter,
+} from '../data/purchaseCatalog';
+import {
   getEffectiveGpRate,
   getIngredientUnitCost,
   getMenuSellingPrice,
@@ -133,6 +144,11 @@ export function SimpleModeView({
   const [openRecipeId, setOpenRecipeId] = useState<string | null>(null);
   const [previewImage, setPreviewImage] = useState<{ src: string; name: string } | null>(null);
 
+  // Tab 2 ("ราคาของที่ซื้อ") clean separated catalog state
+  const [costFilter, setCostFilter] = useState<PurchaseCatalogFilter>('all');
+  const [costSearch, setCostSearch] = useState<string>('');
+  const [showSharedEquip, setShowSharedEquip] = useState<boolean>(false);
+
   // Simple Tab 3 ("ยิงแอด Grab") state — flexible budget & per-order payment calibrated to @aezs.tk
   const [adBudgetCap, setAdBudgetCap] = useState<number>(300);
   const [adCupsPerOrder, setAdCupsPerOrder] = useState<1 | 2>(1);
@@ -163,6 +179,348 @@ export function SimpleModeView({
   const packagingPerCup16 = getPackagingCostPerCup(packaging, '16oz');
   const packagingPerFried = getPackagingCostPerCup(packaging, '20oz', 'fried');
   const isUsingMakro = packagingPerCup20 < 4.5;
+
+  const purchaseCatalog = useMemo(() => {
+    const q = costSearch.trim().toLowerCase();
+    const visiblePkg = packaging
+      .filter((pkg) => !isReadOnly || pkg.active)
+      .map((pkg) => ({ item: pkg, info: getPackagingCatalogInfo(pkg) }));
+    const visibleIng = ingredients.map((ing) => ({
+      item: ing,
+      info: getIngredientCatalogInfo(ing),
+    }));
+
+    const matchesQuery = (name: string, note?: string) =>
+      !q || name.toLowerCase().includes(q) || (note ?? '').toLowerCase().includes(q);
+
+    const filteredPkg = visiblePkg.filter(({ item }) => matchesQuery(item.name, item.note));
+    const filteredIng = visibleIng.filter(({ item }) => matchesQuery(item.name, item.note));
+
+    const drinkPkg = filteredPkg.filter(({ info }) => info.primarySection === 'drink');
+    const friedPkg = filteredPkg.filter(({ info }) => info.primarySection === 'fried');
+    const toastPkg = filteredPkg.filter(({ info }) => info.primarySection === 'toast');
+
+    const drinkIng = filteredIng.filter(({ info }) => info.primarySection === 'drink');
+    const friedIng = filteredIng
+      .filter(({ info }) => info.primarySection === 'fried')
+      .sort((a, b) => getFriedIngredientSortOrder(a.info) - getFriedIngredientSortOrder(b.info));
+    const toastIng = filteredIng.filter(({ info }) => info.primarySection === 'toast');
+
+    const sharedPkg = filteredPkg.filter(({ info }) => info.isShared);
+    const sharedIng = filteredIng.filter(({ info }) => info.isShared);
+
+    const toastReusableIng = visibleIng.filter(
+      ({ info }) => info.primarySection !== 'toast' && info.groups.includes('toast')
+    );
+    const sharedFoodBox = visiblePkg.find(
+      ({ item, info }) => item.id === 'fried_box' || (info.primarySection === 'fried' && info.groups.includes('toast'))
+    );
+
+    const counts: Record<PurchaseCatalogFilter, number> = {
+      all: visiblePkg.length + visibleIng.length,
+      drink:
+        visiblePkg.filter(({ info }) => info.primarySection === 'drink').length +
+        visibleIng.filter(({ info }) => info.primarySection === 'drink').length,
+      fried:
+        visiblePkg.filter(({ info }) => info.primarySection === 'fried').length +
+        visibleIng.filter(({ info }) => info.primarySection === 'fried').length,
+      toast:
+        visiblePkg.filter(({ info }) => info.primarySection === 'toast').length +
+        visibleIng.filter(({ info }) => info.primarySection === 'toast').length,
+      shared:
+        visiblePkg.filter(({ info }) => info.isShared).length +
+        visibleIng.filter(({ info }) => info.isShared).length,
+    };
+
+    const verifiedCount =
+      visiblePkg.filter(({ item }) => !item.isEstimated).length +
+      visibleIng.filter(({ item }) => !item.isEstimated).length;
+    const estimatedCount = visiblePkg.length + visibleIng.length - verifiedCount;
+
+    return {
+      drinkPkg,
+      friedPkg,
+      toastPkg,
+      drinkIng,
+      friedIng,
+      toastIng,
+      sharedPkg,
+      sharedIng,
+      toastReusableIng,
+      sharedFoodBox,
+      counts,
+      verifiedCount,
+      estimatedCount,
+      totalFiltered: filteredPkg.length + filteredIng.length,
+    };
+  }, [packaging, ingredients, isReadOnly, costSearch]);
+
+  const renderPackagingCard = (pkg: PackagingItem, info: CatalogItemClassification) => {
+    const unitCost = getPackagingItemUnitCost(pkg);
+    const sharedLabels = info.groups.map((g) => PURCHASE_GROUP_BADGES[g].label).join(' + ');
+    return (
+      <div
+        key={pkg.id}
+        className={`rounded-2xl border border-slate-200 bg-white p-4 shadow-xs transition ${
+          pkg.active ? '' : 'opacity-55'
+        }`}
+      >
+        <div className="flex items-start justify-between gap-2">
+          <div className="flex min-w-0 flex-1 items-start gap-2">
+            {!isReadOnly && (
+              <input
+                type="checkbox"
+                checked={pkg.active}
+                onChange={(e) => onUpdatePackaging(pkg.id, { active: e.target.checked })}
+                aria-label={`เปิดใช้งาน ${pkg.name}`}
+                className="mt-1 h-4 w-4 shrink-0 cursor-pointer accent-emerald-600"
+              />
+            )}
+            <div className="min-w-0 flex-1">
+              {isReadOnly ? (
+                <div className="text-base font-bold text-slate-900">{pkg.name}</div>
+              ) : (
+                <input
+                  type="text"
+                  value={pkg.name}
+                  onChange={(e) => onUpdatePackaging(pkg.id, { name: e.target.value })}
+                  aria-label={`แก้ไขชื่อ ${pkg.name}`}
+                  title="คลิกเพื่อแก้ไขชื่อรายการ"
+                  className="w-full min-w-0 rounded-lg border border-transparent bg-transparent px-1 py-0.5 text-base font-bold text-slate-900 transition hover:border-slate-300 hover:bg-slate-50 focus:border-emerald-500 focus:bg-white focus:px-2 focus:outline-none"
+                />
+              )}
+              <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                <span
+                  className={`rounded-md px-1.5 py-0.5 text-[10px] font-bold ${
+                    pkg.isEstimated
+                      ? 'bg-amber-100 text-amber-800'
+                      : 'bg-emerald-100 text-emerald-800'
+                  }`}
+                >
+                  {pkg.isEstimated ? '~ ค่าประมาณ' : '✓ บิลจริง'}
+                </span>
+                <span
+                  className={`rounded-md px-1.5 py-0.5 text-[10px] font-bold ${
+                    pkg.appliesTo === 'fried'
+                      ? 'bg-orange-100 text-orange-800'
+                      : pkg.appliesTo === '16oz'
+                        ? 'bg-sky-100 text-sky-800'
+                        : pkg.appliesTo === '20oz'
+                          ? 'bg-emerald-100 text-emerald-800'
+                          : 'bg-slate-100 text-slate-600'
+                  }`}
+                >
+                  {pkg.appliesTo === 'fried'
+                    ? 'กล่องอาหาร'
+                    : pkg.appliesTo === '16oz'
+                      ? 'เฉพาะ 16 oz'
+                      : pkg.appliesTo === '20oz'
+                        ? 'เฉพาะ 20 oz'
+                        : 'ใช้ทุกขนาดน้ำ'}
+                </span>
+                {info.isShared && (
+                  <span className="rounded-md bg-teal-50 px-1.5 py-0.5 text-[10px] font-bold text-teal-800 ring-1 ring-teal-200/70">
+                    ♻️ ใช้ร่วม: {sharedLabels}
+                  </span>
+                )}
+              </div>
+            </div>
+          </div>
+          <span className="shrink-0 rounded-lg bg-emerald-50 px-2.5 py-1 text-sm font-bold text-emerald-800 tabular-nums">
+            ตก{pkg.unitLabel}ละ {unitCost.toFixed(2)} บ.
+          </span>
+        </div>
+
+        {isReadOnly ? (
+          <div className="mt-2.5 text-sm text-slate-600 tabular-nums">
+            ซื้อแพ็กละ <strong className="text-slate-900">{pkg.packPrice} บ.</strong> / ได้{' '}
+            <strong className="text-slate-900">{pkg.packQty}</strong> {pkg.unitLabel}
+          </div>
+        ) : (
+          <div className="mt-3 grid grid-cols-2 gap-3 text-xs">
+            <label>
+              <span className="font-medium text-slate-500">ซื้อมาแพ็กละ (บาท)</span>
+              <input
+                type="number"
+                min={0}
+                step={0.5}
+                value={pkg.packPrice}
+                onChange={(e) =>
+                  onUpdatePackaging(pkg.id, {
+                    packPrice: Math.max(0, Number(e.target.value) || 0),
+                    isEstimated: false,
+                  })
+                }
+                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-right text-base font-bold tabular-nums"
+              />
+            </label>
+            <label>
+              <span className="font-medium text-slate-500">ได้กี่{pkg.unitLabel}</span>
+              <input
+                type="number"
+                min={1}
+                value={pkg.packQty}
+                onChange={(e) =>
+                  onUpdatePackaging(pkg.id, {
+                    packQty: Math.max(1, Number(e.target.value) || 1),
+                  })
+                }
+                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-right text-base font-bold tabular-nums"
+              />
+            </label>
+          </div>
+        )}
+        {pkg.note && <p className="mt-2 text-[11px] leading-relaxed text-slate-500">{pkg.note}</p>}
+      </div>
+    );
+  };
+
+  const renderIngredientCard = (ing: Ingredient, info: CatalogItemClassification) => {
+    const unitInfo = getIngredientUnitCost(ing);
+    const isDreamy = ing.id === 'dreamy';
+    const unitLabel =
+      ing.packUnit === 'piece'
+        ? ing.calcUnit === 'piece'
+          ? 'แผ่น/ชิ้น'
+          : 'ลูก'
+        : ing.packUnit === 'g'
+          ? 'กรัม'
+          : 'มล.';
+    const sharedLabels = info.groups.map((g) => PURCHASE_GROUP_BADGES[g].label).join(' + ');
+
+    return (
+      <div
+        key={ing.id}
+        className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs"
+      >
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0 flex-1">
+            {isReadOnly ? (
+              <div className="text-base font-bold text-slate-900">{ing.name}</div>
+            ) : (
+              <input
+                type="text"
+                value={ing.name}
+                onChange={(e) => onUpdateIngredient(ing.id, { name: e.target.value })}
+                aria-label={`แก้ไขชื่อวัตถุดิบ ${ing.name}`}
+                title="คลิกเพื่อแก้ไขชื่อวัตถุดิบ"
+                className="w-full min-w-0 rounded-lg border border-transparent bg-transparent px-1 py-0.5 text-base font-bold text-slate-900 transition hover:border-slate-300 hover:bg-slate-50 focus:border-emerald-500 focus:bg-white focus:px-2 focus:outline-none"
+              />
+            )}
+            <div className="mt-1 flex flex-wrap items-center gap-1.5">
+              <span
+                className={`rounded-md px-1.5 py-0.5 text-[10px] font-bold ${
+                  ing.isEstimated
+                    ? 'bg-amber-100 text-amber-800'
+                    : 'bg-emerald-100 text-emerald-800'
+                }`}
+              >
+                {ing.isEstimated ? '~ ค่าประมาณ' : '✓ บิลจริง'}
+              </span>
+              {info.isShared ? (
+                <span className="rounded-md bg-teal-50 px-1.5 py-0.5 text-[10px] font-bold text-teal-800 ring-1 ring-teal-200/70">
+                  ♻️ ใช้ร่วม: {sharedLabels}
+                </span>
+              ) : (
+                info.groups.map((g) => (
+                  <span
+                    key={`${ing.id}-g-${g}`}
+                    className={`rounded-md px-1.5 py-0.5 text-[10px] font-bold ${PURCHASE_GROUP_BADGES[g].badgeClass}`}
+                  >
+                    {PURCHASE_GROUP_BADGES[g].emoji} {PURCHASE_GROUP_BADGES[g].label}
+                  </span>
+                ))
+              )}
+            </div>
+          </div>
+          <span className="shrink-0 rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-700 tabular-nums">
+            {formatIngredientQuickUnitCost(ing, unitInfo)}
+          </span>
+        </div>
+
+        {!isReadOnly && isDreamy && (
+          <div className="mt-2.5 flex flex-wrap gap-1.5 text-xs">
+            <button
+              type="button"
+              onClick={() => onUpdateIngredient('dreamy', { packSize: 400 })}
+              className={`rounded-xl px-2.5 py-1 font-bold ${
+                ing.packSize === 400 ? 'bg-amber-600 text-white' : 'bg-amber-50 text-amber-900'
+              }`}
+            >
+              400 ก.
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                onUpdateIngredient('dreamy', { packSize: 1000, isEstimated: false })
+              }
+              className={`rounded-xl px-2.5 py-1 font-bold ${
+                ing.packSize === 1000 ? 'bg-emerald-600 text-white' : 'bg-emerald-50 text-emerald-900'
+              }`}
+            >
+              1 กก.
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                onUpdateIngredient('dreamy', {
+                  packPrice: 129,
+                  packSize: 1350,
+                  isEstimated: false,
+                })
+              }
+              className={`rounded-xl px-2.5 py-1 font-bold ${
+                ing.packSize === 1350 ? 'bg-emerald-600 text-white' : 'bg-emerald-50 text-emerald-900'
+              }`}
+            >
+              1,350 ก. แม็คโคร (129 บ.)
+            </button>
+          </div>
+        )}
+
+        {isReadOnly ? (
+          <div className="mt-2.5 text-sm text-slate-600 tabular-nums">
+            ซื้อมา <strong className="text-slate-900">{ing.packPrice} บ.</strong> / ขนาด{' '}
+            <strong className="text-slate-900">{ing.packSize}</strong> {unitLabel}
+          </div>
+        ) : (
+          <div className="mt-3 grid grid-cols-2 gap-3 text-xs">
+            <label>
+              <span className="font-medium text-slate-500">ซื้อมากี่บาท</span>
+              <input
+                type="number"
+                min={0}
+                step={0.25}
+                value={ing.packPrice}
+                onChange={(e) =>
+                  onUpdateIngredient(ing.id, {
+                    packPrice: Math.max(0, Number(e.target.value) || 0),
+                    isEstimated: false,
+                  })
+                }
+                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-right text-base font-bold tabular-nums"
+              />
+            </label>
+            <label>
+              <span className="font-medium text-slate-500">ขนาด ({unitLabel})</span>
+              <input
+                type="number"
+                min={1}
+                value={ing.packSize}
+                onChange={(e) =>
+                  onUpdateIngredient(ing.id, {
+                    packSize: Math.max(1, Number(e.target.value) || 1),
+                  })
+                }
+                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-right text-base font-bold tabular-nums"
+              />
+            </label>
+          </div>
+        )}
+        {ing.note && <p className="mt-2 text-[11px] leading-relaxed text-slate-500">{ing.note}</p>}
+      </div>
+    );
+  };
 
   const platformComparison = useMemo(() => {
     const source = activeMetricsList.length > 0 ? activeMetricsList : metricsList;
@@ -1551,30 +1909,32 @@ export function SimpleModeView({
           </div>
         )}
 
-        {/* ================= TAB 2: ราคาของที่ซื้อ ================= */}
+        {/* ================= TAB 2: ราคาของที่ซื้อ (Separated Catalog: น้ำ / ของทอด / ขนมปัง / ใช้ร่วมกัน) ================= */}
         {tab === 'costs' && (
           <div className="space-y-5">
-            {/* 1 Calm Savings Banner */}
-            <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-emerald-200 bg-emerald-50/70 p-5">
-              <div>
-                <div className="text-sm font-bold text-emerald-950 tabular-nums">
-                  ค่าแพ็กเกจ:{' '}
-                  <span className="text-lg text-emerald-700">
-                    20 oz = {packagingPerCup20.toFixed(2)} บ.
-                  </span>{' '}
-                  ·{' '}
-                  <span className="text-lg text-sky-700">
-                    16 oz = {packagingPerCup16.toFixed(2)} บ.
-                  </span>{' '}
-                  ·{' '}
-                  <span className="text-lg text-orange-700">
-                    ของทอด = {packagingPerFried.toFixed(2)} บ.
+            {/* Top Summary & Action Banner */}
+            <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4 sm:p-5">
+              <div className="space-y-1.5">
+                <div className="flex flex-wrap items-center gap-2 text-sm font-bold text-emerald-950 tabular-nums">
+                  <span>ค่าแพ็กเกจ:</span>
+                  <span className="rounded-lg bg-white px-2.5 py-0.5 text-emerald-700 ring-1 ring-emerald-200">
+                    🥤 20 oz = {packagingPerCup20.toFixed(2)} บ.
+                  </span>
+                  <span className="rounded-lg bg-white px-2.5 py-0.5 text-sky-700 ring-1 ring-sky-200">
+                    🥤 16 oz = {packagingPerCup16.toFixed(2)} บ.
+                  </span>
+                  <span className="rounded-lg bg-white px-2.5 py-0.5 text-orange-700 ring-1 ring-orange-200">
+                    🍟 ของทอด/ขนมปัง = {packagingPerFried.toFixed(2)} บ.
                   </span>
                 </div>
-                <p className="mt-1 text-xs text-slate-600">
+                <p className="text-xs text-slate-600">
                   {isReadOnly
                     ? 'ราคาต้นทุนล่าสุดของร้าน (ดูอย่างเดียว — แก้ไขได้เฉพาะคอมพิวเตอร์เครื่องหลัก)'
-                    : 'แก้ราคาตามใบเสร็จที่คุณซื้อมาจริงได้เลย — กำไรทุกเมนูจะคำนวณใหม่ให้ทันที'}
+                    : 'แยกหมวดน้ำ ของทอด และขนมปังปิ้งเรียบร้อย — แก้ราคาตามบิลจริงแล้วกำไรทุกเมนูจะอัปเดตทันที'}
+                  {' · '}
+                  <strong className="text-emerald-700">✓ บิลจริง {purchaseCatalog.verifiedCount}</strong>
+                  {' · '}
+                  <strong className="text-amber-700">~ ค่าประมาณ {purchaseCatalog.estimatedCount}</strong>
                 </p>
               </div>
               {!isReadOnly && (
@@ -1583,277 +1943,383 @@ export function SimpleModeView({
                     <button
                       type="button"
                       onClick={onApplyMakroPreset}
-                      className="rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-bold text-white shadow-xs hover:bg-emerald-700"
+                      className="rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white shadow-xs hover:bg-emerald-700 sm:text-sm"
                     >
-                      กดใช้ราคาแม็คโคร (20oz 3.21บ. / 16oz 2.82บ.)
+                      ใช้ราคาแก้วแม็คโคร (3.21 / 2.82 บ.)
                     </button>
                   ) : (
                     <button
                       type="button"
                       onClick={onRestoreHandoffCosts}
-                      className="rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+                      className="rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 sm:text-sm"
                     >
-                      กลับไปใช้ราคาประมาณการเดิม (6.00 / 5.30 บ.)
+                      กลับราคาประมาณแก้วเดิม
                     </button>
                   )}
                   <button
                     type="button"
                     onClick={() => onOpenQuickAdd('ingredient')}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-300 bg-white px-4 py-2.5 text-sm font-bold text-emerald-800 hover:bg-emerald-50"
+                    className="inline-flex items-center gap-1 rounded-xl border border-emerald-300 bg-white px-3.5 py-2 text-xs font-bold text-emerald-800 hover:bg-emerald-50 sm:text-sm"
                   >
                     <Plus className="h-4 w-4" />
-                    เพิ่มของที่ซื้อมาใหม่
+                    เพิ่มวัตถุดิบ
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onOpenQuickAdd('packaging')}
+                    className="inline-flex items-center gap-1 rounded-xl border border-orange-300 bg-white px-3.5 py-2 text-xs font-bold text-orange-800 hover:bg-orange-50 sm:text-sm"
+                  >
+                    <Plus className="h-4 w-4" />
+                    เพิ่มแพ็กเกจ
                   </button>
                 </div>
               )}
             </div>
 
-            {/* Section 1: Cups, Lids, Ice */}
-            <section className="space-y-3">
-              <div>
-                <h2 className="text-base font-bold text-slate-900">
-                  1. แก้ว ฝา ฟิล์มซีล หลอด ถุง และน้ำแข็ง
-                </h2>
-                <p className="mt-0.5 text-xs text-slate-500">
-                  ติ๊กช่องหน้าชื่อเพื่อเลือกของที่ใช้งานจริง (เช่น ติ๊กใช้ <strong>ฝาแก้ว</strong> หรือ{' '}
-                  <strong>ฟิล์มซีลฝาแก้ว</strong> อย่างใดอย่างหนึ่ง หรือติ๊กทั้งคู่ถ้าใช้ร่วมกัน)
-                </p>
-              </div>
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                {packaging
-                  .filter((pkg) => !isReadOnly || pkg.active)
-                  .map((pkg) => {
-                    const unitCost = getPackagingItemUnitCost(pkg);
-                    return (
-                      <div
-                        key={pkg.id}
-                        className={`rounded-2xl border border-slate-200 bg-white p-4 shadow-xs ${
-                          pkg.active ? '' : 'opacity-55'
+            {/* Catalog Filter Pills + Search */}
+            <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-xs sm:p-4">
+              <div className="flex flex-wrap items-center gap-2">
+                {PURCHASE_CATALOG_FILTERS.map((f) => {
+                  const isSelected = costFilter === f.id;
+                  return (
+                    <button
+                      key={f.id}
+                      type="button"
+                      onClick={() => setCostFilter(f.id)}
+                      className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition sm:text-sm ${
+                        isSelected
+                          ? f.activeClass
+                          : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                      }`}
+                    >
+                      <span>{f.emoji}</span>
+                      <span>{f.label}</span>
+                      <span
+                        className={`rounded-full px-1.5 py-0.5 text-[11px] tabular-nums ${
+                          isSelected ? 'bg-white/20 text-white' : 'bg-white text-slate-600'
                         }`}
                       >
-                        <div className="flex items-center justify-between gap-2">
-                          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2 text-base font-bold text-slate-900">
-                            {!isReadOnly && (
-                              <input
-                                type="checkbox"
-                                checked={pkg.active}
-                                onChange={(e) =>
-                                  onUpdatePackaging(pkg.id, { active: e.target.checked })
-                                }
-                                className="h-4 w-4 shrink-0 cursor-pointer accent-emerald-600"
-                              />
-                            )}
-                            {isReadOnly ? (
-                              <span>{pkg.name}</span>
-                            ) : (
-                              <input
-                                type="text"
-                                value={pkg.name}
-                                onChange={(e) =>
-                                  onUpdatePackaging(pkg.id, { name: e.target.value })
-                                }
-                                aria-label={`แก้ไขชื่อ ${pkg.name}`}
-                                title="คลิกเพื่อแก้ไขชื่อรายการ"
-                                className="min-w-0 flex-1 rounded-lg border border-transparent bg-transparent px-1 py-0.5 text-base font-bold text-slate-900 transition hover:border-slate-300 hover:bg-slate-50 focus:border-emerald-500 focus:bg-white focus:px-2 focus:outline-none"
-                              />
-                            )}
-                            <span
-                              className={`rounded-md px-1.5 py-0.5 text-[10px] font-bold ${
-                                pkg.appliesTo === 'fried'
-                                  ? 'bg-orange-100 text-orange-800'
-                                  : pkg.appliesTo === '16oz'
-                                    ? 'bg-sky-100 text-sky-800'
-                                    : pkg.appliesTo === '20oz'
-                                      ? 'bg-emerald-100 text-emerald-800'
-                                      : 'bg-slate-100 text-slate-600'
-                              }`}
-                            >
-                              {pkg.appliesTo === 'fried'
-                                ? 'เฉพาะของทอด'
-                                : pkg.appliesTo === '16oz'
-                                  ? 'เฉพาะ 16 oz'
-                                  : pkg.appliesTo === '20oz'
-                                    ? 'เฉพาะ 20 oz'
-                                    : 'ใช้ทุกขนาด'}
-                            </span>
-                          </div>
-                          <span className="shrink-0 rounded-lg bg-emerald-50 px-2.5 py-1 text-sm font-bold text-emerald-800 tabular-nums">
-                            ตก{pkg.unitLabel}ละ {unitCost.toFixed(2)} บ.
-                          </span>
-                        </div>
-
-                        {isReadOnly ? (
-                          <div className="mt-2.5 text-sm text-slate-600 tabular-nums">
-                            ซื้อแพ็กละ <strong className="text-slate-900">{pkg.packPrice} บ.</strong>{' '}
-                            / ได้ <strong className="text-slate-900">{pkg.packQty}</strong>{' '}
-                            {pkg.unitLabel}
-                          </div>
-                        ) : (
-                          <div className="mt-3 grid grid-cols-2 gap-3 text-xs">
-                            <label>
-                              <span className="font-medium text-slate-500">ซื้อมาแพ็กละ (บาท)</span>
-                              <input
-                                type="number"
-                                min={0}
-                                step={0.5}
-                                value={pkg.packPrice}
-                                onChange={(e) =>
-                                  onUpdatePackaging(pkg.id, {
-                                    packPrice: Math.max(0, Number(e.target.value) || 0),
-                                    isEstimated: false,
-                                  })
-                                }
-                                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-right text-base font-bold tabular-nums"
-                              />
-                            </label>
-                            <label>
-                              <span className="font-medium text-slate-500">
-                                ได้กี่{pkg.unitLabel}
-                              </span>
-                              <input
-                                type="number"
-                                min={1}
-                                value={pkg.packQty}
-                                onChange={(e) =>
-                                  onUpdatePackaging(pkg.id, {
-                                    packQty: Math.max(1, Number(e.target.value) || 1),
-                                  })
-                                }
-                                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-right text-base font-bold tabular-nums"
-                              />
-                            </label>
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
-              </div>
-            </section>
-
-            {/* Section 2: Raw Ingredients */}
-            <section className="space-y-3">
-              <h2 className="text-base font-bold text-slate-900">2. วัตถุดิบชงน้ำ</h2>
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                {ingredients.map((ing) => {
-                  const unitInfo = getIngredientUnitCost(ing);
-                  const isDreamy = ing.id === 'dreamy';
-                  const unitLabel =
-                    ing.packUnit === 'piece'
-                      ? ing.calcUnit === 'piece'
-                        ? 'ตัก/ชิ้น'
-                        : 'ลูก'
-                      : ing.packUnit === 'g'
-                        ? 'กรัม'
-                        : 'มล.';
-
-                  return (
-                    <div
-                      key={ing.id}
-                      className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs"
-                    >
-                      <div className="flex items-start justify-between gap-2">
-                        {isReadOnly ? (
-                          <div className="text-base font-bold text-slate-900">{ing.name}</div>
-                        ) : (
-                          <input
-                            type="text"
-                            value={ing.name}
-                            onChange={(e) =>
-                              onUpdateIngredient(ing.id, { name: e.target.value })
-                            }
-                            aria-label={`แก้ไขชื่อวัตถุดิบ ${ing.name}`}
-                            title="คลิกเพื่อแก้ไขชื่อวัตถุดิบ"
-                            className="min-w-0 flex-1 rounded-lg border border-transparent bg-transparent px-1 py-0.5 text-base font-bold text-slate-900 transition hover:border-slate-300 hover:bg-slate-50 focus:border-emerald-500 focus:bg-white focus:px-2 focus:outline-none"
-                          />
-                        )}
-                        <span className="shrink-0 rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-700 tabular-nums">
-                          {unitInfo.costPerTbsp !== undefined
-                            ? `ช้อนละ ${unitInfo.costPerTbsp.toFixed(2)} บ.`
-                            : ing.calcUnit === 'piece'
-                              ? `ตักละ ${unitInfo.costPerBaseUnit.toFixed(2)} บ.`
-                              : `30 มล. = ${(unitInfo.costPerBaseUnit * 30).toFixed(2)} บ.`}
-                        </span>
-                      </div>
-
-                      {!isReadOnly && isDreamy && (
-                        <div className="mt-2.5 flex flex-wrap gap-2 text-xs">
-                          <button
-                            type="button"
-                            onClick={() => onUpdateIngredient('dreamy', { packSize: 400 })}
-                            className={`rounded-xl px-3 py-1.5 font-bold ${
-                              ing.packSize === 400
-                                ? 'bg-amber-600 text-white'
-                                : 'bg-amber-50 text-amber-900'
-                            }`}
-                          >
-                            ถุงเล็ก 400 ก.
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              onUpdateIngredient('dreamy', {
-                                packSize: 1000,
-                                isEstimated: false,
-                              })
-                            }
-                            className={`rounded-xl px-3 py-1.5 font-bold ${
-                              ing.packSize === 1000
-                                ? 'bg-emerald-600 text-white'
-                                : 'bg-emerald-50 text-emerald-900'
-                            }`}
-                          >
-                            ถุงใหญ่ 1 กก. (ถูกกว่า!)
-                          </button>
-                        </div>
-                      )}
-
-                      {isReadOnly ? (
-                        <div className="mt-2.5 text-sm text-slate-600 tabular-nums">
-                          ซื้อมา <strong className="text-slate-900">{ing.packPrice} บ.</strong> /
-                          ขนาด <strong className="text-slate-900">{ing.packSize}</strong>{' '}
-                          {unitLabel}
-                        </div>
-                      ) : (
-                        <div className="mt-3 grid grid-cols-2 gap-3 text-xs">
-                          <label>
-                            <span className="font-medium text-slate-500">ซื้อมากี่บาท</span>
-                            <input
-                              type="number"
-                              min={0}
-                              step={0.25}
-                              value={ing.packPrice}
-                              onChange={(e) =>
-                                onUpdateIngredient(ing.id, {
-                                  packPrice: Math.max(0, Number(e.target.value) || 0),
-                                  isEstimated: false,
-                                })
-                              }
-                              className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-right text-base font-bold tabular-nums"
-                            />
-                          </label>
-                          <label>
-                            <span className="font-medium text-slate-500">
-                              ขนาด ({unitLabel})
-                            </span>
-                            <input
-                              type="number"
-                              min={1}
-                              value={ing.packSize}
-                              onChange={(e) =>
-                                onUpdateIngredient(ing.id, {
-                                  packSize: Math.max(1, Number(e.target.value) || 1),
-                                })
-                              }
-                              className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-right text-base font-bold tabular-nums"
-                            />
-                          </label>
-                        </div>
-                      )}
-                    </div>
+                        {purchaseCatalog.counts[f.id]}
+                      </span>
+                    </button>
                   );
                 })}
               </div>
-            </section>
+
+              <div className="relative">
+                <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                <input
+                  type="text"
+                  value={costSearch}
+                  onChange={(e) => setCostSearch(e.target.value)}
+                  placeholder="ค้นหาวัตถุดิบหรือแพ็กเกจ เช่น เกี๊ยว, ซอสชีส, ฟิล์มซีล, กล่อง..."
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2.5 pr-9 pl-10 text-sm text-slate-900 placeholder:text-slate-400 focus:border-emerald-500 focus:bg-white focus:outline-none"
+                />
+                {costSearch && (
+                  <button
+                    type="button"
+                    onClick={() => setCostSearch('')}
+                    aria-label="ล้างคำค้นหา"
+                    className="absolute top-1/2 right-2.5 -translate-y-1/2 rounded-lg p-1 text-slate-400 hover:bg-slate-200 hover:text-slate-700"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {purchaseCatalog.totalFiltered === 0 ? (
+              <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center">
+                <p className="text-sm font-bold text-slate-700">
+                  ไม่พบรายการที่ตรงกับ "{costSearch}"
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCostSearch('');
+                    setCostFilter('all');
+                  }}
+                  className="mt-3 rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold text-white hover:bg-slate-800"
+                >
+                  ล้างคำค้นหา
+                </button>
+              </div>
+            ) : (
+              <div className="space-y-6">
+                {/* ===== SECTION A: หมวดน้ำ (DRINKS) ===== */}
+                {(costFilter === 'all' || costFilter === 'drink') &&
+                  (purchaseCatalog.drinkPkg.length > 0 || purchaseCatalog.drinkIng.length > 0) && (
+                    <section className="space-y-4">
+                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-emerald-200 bg-emerald-50/90 px-4 py-3 text-emerald-950">
+                        <div className="flex items-center gap-2">
+                          <span className="text-xl">🥤</span>
+                          <div>
+                            <h2 className="text-base font-extrabold">หมวดน้ำ (เครื่องดื่ม)</h2>
+                            <p className="text-xs text-emerald-800/80">
+                              แพ็กเกจ {purchaseCatalog.drinkPkg.length} รายการ · วัตถุดิบชงน้ำ{' '}
+                              {purchaseCatalog.drinkIng.length} รายการ
+                            </p>
+                          </div>
+                        </div>
+                        <span className="rounded-xl bg-white px-3 py-1 text-xs font-bold text-emerald-800 ring-1 ring-emerald-200 tabular-nums">
+                          20 oz = {packagingPerCup20.toFixed(2)} บ. · 16 oz ={' '}
+                          {packagingPerCup16.toFixed(2)} บ.
+                        </span>
+                      </div>
+
+                      {purchaseCatalog.drinkPkg.length > 0 && (
+                        <div className="space-y-2.5">
+                          <div>
+                            <h3 className="text-sm font-bold text-slate-800">
+                              📦 แพ็กเกจจิ้งน้ำ (แก้ว · ฝา · ฟิล์มซีล · หลอด · ถุง · น้ำแข็ง)
+                            </h3>
+                            <p className="text-xs text-slate-500">
+                              ติ๊กช่องหน้าชื่อเพื่อเลือกของที่ใช้งานจริง (เช่น ติ๊กใช้{' '}
+                              <strong>ฝาแก้ว</strong> หรือ <strong>ฟิล์มซีลฝาแก้ว</strong> อย่างใดอย่างหนึ่ง)
+                            </p>
+                          </div>
+                          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                            {purchaseCatalog.drinkPkg.map(({ item, info }) =>
+                              renderPackagingCard(item, info)
+                            )}
+                          </div>
+                        </div>
+                      )}
+
+                      {purchaseCatalog.drinkIng.length > 0 && (
+                        <div className="space-y-2.5">
+                          <h3 className="text-sm font-bold text-slate-800">🧪 วัตถุดิบชงน้ำ</h3>
+                          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                            {purchaseCatalog.drinkIng.map(({ item, info }) =>
+                              renderIngredientCard(item, info)
+                            )}
+                          </div>
+                        </div>
+                      )}
+                    </section>
+                  )}
+
+                {/* ===== SECTION B: หมวดของทอด (FRIES & WONTON) ===== */}
+                {(costFilter === 'all' || costFilter === 'fried') &&
+                  (purchaseCatalog.friedPkg.length > 0 || purchaseCatalog.friedIng.length > 0) && (
+                    <section className="space-y-4">
+                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-orange-200 bg-orange-50/90 px-4 py-3 text-orange-950">
+                        <div className="flex items-center gap-2">
+                          <span className="text-xl">🍟</span>
+                          <div>
+                            <h2 className="text-base font-extrabold">
+                              หมวดของทอด (เฟรนช์ฟรายส์ &amp; เกี๊ยวทอด)
+                            </h2>
+                            <p className="text-xs text-orange-900/80">
+                              แพ็กเกจ {purchaseCatalog.friedPkg.length} รายการ · วัตถุดิบ &amp; ซอส{' '}
+                              {purchaseCatalog.friedIng.length} รายการ
+                            </p>
+                          </div>
+                        </div>
+                        <span className="rounded-xl bg-white px-3 py-1 text-xs font-bold text-orange-800 ring-1 ring-orange-200 tabular-nums">
+                          แพ็กเกจของทอด/กล่อง = {packagingPerFried.toFixed(2)} บ.
+                        </span>
+                      </div>
+
+                      {purchaseCatalog.friedPkg.length > 0 && (
+                        <div className="space-y-2.5">
+                          <h3 className="text-sm font-bold text-slate-800">
+                            📦 แพ็กเกจจิ้งของทอด (กล่องกระดาษ · ซอสซอง)
+                          </h3>
+                          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                            {purchaseCatalog.friedPkg.map(({ item, info }) =>
+                              renderPackagingCard(item, info)
+                            )}
+                          </div>
+                        </div>
+                      )}
+
+                      {purchaseCatalog.friedIng.length > 0 && (
+                        <div className="space-y-2.5">
+                          <h3 className="text-sm font-bold text-slate-800">
+                            🍟 วัตถุดิบของทอด (เฟรนช์ฟรายส์ · เกี๊ยวทอด · น้ำมัน &amp; ซอสใช้ร่วม)
+                          </h3>
+                          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                            {purchaseCatalog.friedIng.map(({ item, info }) =>
+                              renderIngredientCard(item, info)
+                            )}
+                          </div>
+                        </div>
+                      )}
+                    </section>
+                  )}
+
+                {/* ===== SECTION C: หมวดขนมปังปิ้ง (TOAST) ===== */}
+                {(costFilter === 'all' || costFilter === 'toast') &&
+                  (purchaseCatalog.toastPkg.length > 0 ||
+                    purchaseCatalog.toastIng.length > 0 ||
+                    costFilter === 'toast') && (
+                    <section className="space-y-4">
+                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-indigo-200 bg-indigo-50/90 px-4 py-3 text-indigo-950">
+                        <div className="flex items-center gap-2">
+                          <span className="text-xl">🍞</span>
+                          <div>
+                            <h2 className="text-base font-extrabold">หมวดขนมปังปิ้ง</h2>
+                            <p className="text-xs text-indigo-900/80">
+                              วัตถุดิบเฉพาะขนมปังปิ้ง {purchaseCatalog.toastIng.length} รายการ
+                              {purchaseCatalog.toastPkg.length > 0
+                                ? ` · แพ็กเกจ ${purchaseCatalog.toastPkg.length} รายการ`
+                                : ''}
+                            </p>
+                          </div>
+                        </div>
+                        {purchaseCatalog.sharedFoodBox && (
+                          <span className="rounded-xl bg-white px-3 py-1 text-xs font-bold text-indigo-800 ring-1 ring-indigo-200 tabular-nums">
+                            ♻️ ใช้กล่องร่วม: {purchaseCatalog.sharedFoodBox.item.name} (
+                            {getPackagingItemUnitCost(purchaseCatalog.sharedFoodBox.item).toFixed(2)}{' '}
+                            บ./ใบ)
+                          </span>
+                        )}
+                      </div>
+
+                      {purchaseCatalog.toastPkg.length > 0 && (
+                        <div className="space-y-2.5">
+                          <h3 className="text-sm font-bold text-slate-800">📦 แพ็กเกจจิ้งขนมปัง</h3>
+                          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                            {purchaseCatalog.toastPkg.map(({ item, info }) =>
+                              renderPackagingCard(item, info)
+                            )}
+                          </div>
+                        </div>
+                      )}
+
+                      {purchaseCatalog.toastIng.length > 0 && (
+                        <div className="space-y-2.5">
+                          <h3 className="text-sm font-bold text-slate-800">
+                            🧈 วัตถุดิบขนมปังปิ้ง (ขนมปัง · เนย · ฟิลลิ่ง)
+                          </h3>
+                          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                            {purchaseCatalog.toastIng.map(({ item, info }) =>
+                              renderIngredientCard(item, info)
+                            )}
+                          </div>
+                        </div>
+                      )}
+
+                      {purchaseCatalog.toastReusableIng.length > 0 && (
+                        <div className="rounded-2xl border border-teal-200 bg-teal-50/70 p-4">
+                          <div className="text-xs font-extrabold text-teal-900">
+                            ♻️ ของจากหมวดน้ำ/ของทอด ที่หยิบมาทำขนมปังปิ้งได้ทันที (ไม่ต้องซื้อเพิ่ม)
+                          </div>
+                          <div className="mt-2 flex flex-wrap gap-2">
+                            {purchaseCatalog.toastReusableIng.map(({ item }) => (
+                              <span
+                                key={`toast-reuse-${item.id}`}
+                                className="inline-flex items-center gap-1.5 rounded-xl bg-white px-2.5 py-1 text-xs font-semibold text-slate-800 ring-1 ring-teal-200 tabular-nums"
+                              >
+                                <span>{item.name}</span>
+                                <span className="text-[11px] font-bold text-teal-700">
+                                  ({formatIngredientQuickUnitCost(item, getIngredientUnitCost(item))})
+                                </span>
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                    </section>
+                  )}
+
+                {/* ===== SECTION D: ของใช้ร่วมกัน (SHARED VIEW ONLY) ===== */}
+                {costFilter === 'shared' && (
+                  <section className="space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-teal-200 bg-teal-50/90 px-4 py-3 text-teal-950">
+                      <div className="flex items-center gap-2">
+                        <span className="text-xl">♻️</span>
+                        <div>
+                          <h2 className="text-base font-extrabold">
+                            ของใช้ร่วมกันข้ามหมวด (ซื้อครั้งเดียว ใช้คุ้มหลายเมนู)
+                          </h2>
+                          <p className="text-xs text-teal-900/80">
+                            แพ็กเกจร่วม {purchaseCatalog.sharedPkg.length} รายการ · วัตถุดิบ/ซอสร่วม{' '}
+                            {purchaseCatalog.sharedIng.length} รายการ
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+
+                    {purchaseCatalog.sharedPkg.length > 0 && (
+                      <div className="space-y-2.5">
+                        <h3 className="text-sm font-bold text-slate-800">
+                          📦 แพ็กเกจจิ้งที่ใช้ร่วมกัน
+                        </h3>
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                          {purchaseCatalog.sharedPkg.map(({ item, info }) =>
+                            renderPackagingCard(item, info)
+                          )}
+                        </div>
+                      </div>
+                    )}
+
+                    {purchaseCatalog.sharedIng.length > 0 && (
+                      <div className="space-y-2.5">
+                        <h3 className="text-sm font-bold text-slate-800">
+                          🧪 วัตถุดิบ &amp; ซอสที่ใช้ร่วมกัน
+                        </h3>
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                          {purchaseCatalog.sharedIng.map(({ item, info }) =>
+                            renderIngredientCard(item, info)
+                          )}
+                        </div>
+                      </div>
+                    )}
+                  </section>
+                )}
+
+                {/* Collapsible Shared Kitchen Equipment Guide */}
+                <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
+                  <button
+                    type="button"
+                    onClick={() => setShowSharedEquip((prev) => !prev)}
+                    className="flex w-full items-center justify-between gap-2 px-4 py-3.5 text-left transition hover:bg-slate-50"
+                  >
+                    <div>
+                      <div className="text-sm font-extrabold text-slate-900">
+                        🛠️ เช็กลิสต์อุปกรณ์ที่ใช้ร่วมกัน (น้ำ · เฟรนช์ฟรายส์ · เกี๊ยวทอด · ขนมปังปิ้ง)
+                      </div>
+                      <div className="text-xs text-slate-500">
+                        ดูอุปกรณ์ที่ซื้อครั้งเดียวแล้วใช้งานร่วมกันได้หลายหมวด
+                      </div>
+                    </div>
+                    {showSharedEquip || costFilter === 'shared' ? (
+                      <ChevronUp className="h-4 w-4 shrink-0 text-slate-500" />
+                    ) : (
+                      <ChevronDown className="h-4 w-4 shrink-0 text-slate-500" />
+                    )}
+                  </button>
+
+                  {(showSharedEquip || costFilter === 'shared') && (
+                    <div className="grid grid-cols-1 gap-3 border-t border-slate-100 p-4 sm:grid-cols-2">
+                      {SHARED_EQUIPMENT_GUIDE.map((eq) => (
+                        <div
+                          key={eq.title}
+                          className="rounded-xl border border-slate-200/80 bg-slate-50/80 p-3"
+                        >
+                          <div className="text-sm font-bold text-slate-900">{eq.title}</div>
+                          <div className="mt-1.5 flex flex-wrap gap-1">
+                            {eq.usedFor.map((g) => (
+                              <span
+                                key={`${eq.title}-${g}`}
+                                className={`rounded-md px-1.5 py-0.5 text-[10px] font-bold ${PURCHASE_GROUP_BADGES[g].badgeClass}`}
+                              >
+                                {PURCHASE_GROUP_BADGES[g].emoji} {PURCHASE_GROUP_BADGES[g].label}
+                              </span>
+                            ))}
+                          </div>
+                          <p className="mt-1.5 text-xs leading-relaxed text-slate-600">
+                            {eq.detail}
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </section>
+              </div>
+            )}
           </div>
         )}
 
