@@ -1,19 +1,9 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
-import {
-  Calculator,
-  ClipboardList,
-  Megaphone,
-  Package,
-  Rocket,
-  Scale,
-  Video,
-} from 'lucide-react';
 import { useAppState } from './hooks/useAppState';
 import {
   calculateBreakEven,
   calculateMenuMetrics,
   calculateWeightedAverages,
-  simulate30DayLaunch,
 } from './lib/calculations';
 import { decodeSyncCode } from './lib/importers';
 import {
@@ -26,47 +16,13 @@ import { SimpleModeView } from './components/SimpleModeView';
 import type { QuickAddMode } from './components/QuickAddModal';
 import type { MenuItem } from './types/costing';
 
-// Lazy-load Pro Mode views & secondary modals to keep mobile first-load fast
-const HeaderBar = lazy(() =>
-  import('./components/HeaderBar').then((m) => ({ default: m.HeaderBar }))
-);
-const KpiStrip = lazy(() =>
-  import('./components/KpiStrip').then((m) => ({ default: m.KpiStrip }))
-);
-const MenusTab = lazy(() =>
-  import('./components/MenusTab').then((m) => ({ default: m.MenusTab }))
-);
-const IngredientsTab = lazy(() =>
-  import('./components/IngredientsTab').then((m) => ({ default: m.IngredientsTab }))
-);
-const HiddenCapexTab = lazy(() =>
-  import('./components/HiddenCapexTab').then((m) => ({ default: m.HiddenCapexTab }))
-);
-const SimulatorTab = lazy(() =>
-  import('./components/SimulatorTab').then((m) => ({ default: m.SimulatorTab }))
-);
-const TikTokInsightsTab = lazy(() =>
-  import('./components/TikTokInsightsTab').then((m) => ({ default: m.TikTokInsightsTab }))
-);
-const LaunchExportTab = lazy(() =>
-  import('./components/LaunchExportTab').then((m) => ({ default: m.LaunchExportTab }))
-);
-const DailyOpsTab = lazy(() =>
-  import('./components/DailyOpsTab').then((m) => ({ default: m.DailyOpsTab }))
-);
+// Lazy-load secondary modals only when opened
 const QuickAddModal = lazy(() =>
   import('./components/QuickAddModal').then((m) => ({ default: m.QuickAddModal }))
-);
-const SyncModal = lazy(() =>
-  import('./components/SyncModal').then((m) => ({ default: m.SyncModal }))
 );
 const ActivityLogModal = lazy(() =>
   import('./components/ActivityLogModal').then((m) => ({ default: m.ActivityLogModal }))
 );
-
-type TabId = 'menus' | 'ingredients' | 'capex' | 'simulator' | 'tiktok' | 'launch' | 'ops';
-type UiMode = 'simple' | 'pro';
-const UI_MODE_KEY = 'grabfood_ui_mode_v1';
 
 export default function App() {
   const isLocalEditor = isLocalEditorHost();
@@ -80,14 +36,11 @@ export default function App() {
     updateSettings,
     updateIngredient,
     addIngredient,
-    deleteIngredient,
     updatePackaging,
     addPackaging,
-    deletePackaging,
     applyMakroWholesalePreset,
     restoreHandoffCostDefaults,
     updateMenu,
-    setAllMenusActive,
     applyPricingPlan,
     addMenu,
     deleteMenu,
@@ -95,54 +48,20 @@ export default function App() {
     updateEquipment,
     addEquipment,
     deleteEquipment,
-    updatePromoSim,
-    updateCombo,
-    addCombo,
-    deleteCombo,
-    updateGrabAdsSim,
-    toggleChecklistItem,
-    addDailyLog,
-    addDailyLogsBulk,
-    deleteDailyLog,
-    loadDemoDailyLogs,
-    clearDailyLogs,
     addActivityNote,
     clearActivityLogs,
     applySyncedState,
-    resetDefaults,
-    exportJson,
-    importJson,
   } = useAppState({
     isReadOnly,
     hydrateFromSnapshotIfEmpty: !isLocalEditor,
     enableCloudSync: hasAccess,
   });
 
-  const [uiMode, setUiMode] = useState<UiMode>(() => {
-    try {
-      return localStorage.getItem(UI_MODE_KEY) === 'pro' ? 'pro' : 'simple';
-    } catch {
-      return 'simple';
-    }
-  });
-  const [activeTab, setActiveTab] = useState<TabId>('menus');
-  const [onlyEstimated, setOnlyEstimated] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [quickAddOpen, setQuickAddOpen] = useState(false);
   const [quickAddMode, setQuickAddMode] = useState<QuickAddMode>('menu');
   const [duplicateMenu, setDuplicateMenu] = useState<MenuItem | null>(null);
-  const [syncOpen, setSyncOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
-
-  const switchUiMode = (next: UiMode) => {
-    if (isReadOnly) return;
-    setUiMode(next);
-    try {
-      localStorage.setItem(UI_MODE_KEY, next);
-    } catch {
-      // ignore storage errors
-    }
-  };
 
   // Auto-detect #sync=GFCOST1:... link when opened on local editor
   useEffect(() => {
@@ -258,358 +177,57 @@ export default function App() {
     ]
   );
 
-  const launchProjection = useMemo(
-    () =>
-      simulate30DayLaunch({
-        avgCupPrice: weighted.avgPrice,
-        avgCupCost: weighted.avgActiveCost,
-        settings: state.settings,
-        grabAdsSim: state.grabAdsSim,
-        totalCapex: breakEven.totalCapex,
-        openDaysPerMonth: state.hiddenCosts.openDaysPerMonth,
-      }),
-    [
-      weighted.avgPrice,
-      weighted.avgActiveCost,
-      state.settings,
-      state.grabAdsSim,
-      breakEven.totalCapex,
-      state.hiddenCosts.openDaysPerMonth,
-    ]
-  );
-
-  const estimatedCount = useMemo(() => {
-    const ingEst = state.ingredients.filter((i) => i.isEstimated).length;
-    const pkgEst = state.packaging.filter((p) => p.active && p.isEstimated).length;
-    return ingEst + pkgEst;
-  }, [state.ingredients, state.packaging]);
-
-  const handleImport = (text: string) => {
-    const ok = importJson(text);
-    showToast(ok ? 'นำเข้าข้อมูลสำรองเรียบร้อยแล้ว' : 'ไฟล์ JSON ไม่ถูกต้อง');
-  };
-
-  const handleReset = () => {
-    if (window.confirm('รีเซ็ตข้อมูลทั้งหมดกลับไปเป็นค่าตั้งต้นจาก Project Handoff ใช่หรือไม่?')) {
-      resetDefaults();
-      setActiveTab('menus');
-      setOnlyEstimated(false);
-      showToast('รีเซ็ตข้อมูลกลับค่าตั้งต้นแล้ว');
-    }
-  };
-
-  const handleSimulateMenuPromo = (menu: MenuItem) => {
-    updatePromoSim({
-      menuId: menu.id,
-      listPrice: menu.sellingPrice + 10,
-    });
-    setActiveTab('simulator');
-    showToast(`โหลดเมนู "${menu.name}" เข้าตัวจำลองโปรโมชันแล้ว`);
-  };
-
-  const tabs: { id: TabId; label: string; icon: React.ReactNode; badge?: string }[] = [
-    {
-      id: 'menus',
-      label: 'เมนู & ตั้งราคา',
-      icon: <Calculator className="h-4 w-4" />,
-      badge: `${activeMetricsList.length}/${state.menus.length}`,
-    },
-    {
-      id: 'ingredients',
-      label: 'วัตถุดิบ & แพ็กเกจ',
-      icon: <Package className="h-4 w-4" />,
-      badge: estimatedCount > 0 ? `${estimatedCount} รอจริง` : undefined,
-    },
-    {
-      id: 'capex',
-      label: 'ต้นทุนแฝง & จุดคุ้มทุน',
-      icon: <Scale className="h-4 w-4" />,
-    },
-    {
-      id: 'simulator',
-      label: 'จำลองโปร & GrabAds',
-      icon: <Megaphone className="h-4 w-4" />,
-    },
-    {
-      id: 'tiktok',
-      label: 'สรุปคลิป @aezs.tk',
-      icon: <Video className="h-4 w-4" />,
-    },
-    {
-      id: 'launch',
-      label: 'แผนเปิดร้าน & ส่งออก',
-      icon: <Rocket className="h-4 w-4" />,
-    },
-    {
-      id: 'ops',
-      label: 'ขายจริง & ใบสั่งของ',
-      icon: <ClipboardList className="h-4 w-4" />,
-      badge: state.dailyLogs && state.dailyLogs.length > 0 ? `${state.dailyLogs.length} วัน` : undefined,
-    },
-  ];
-
   if (!hasAccess) {
     return <PrivateLinkGate onUnlock={() => setHasAccess(true)} />;
   }
 
-  const effectiveUiMode: UiMode = isReadOnly ? 'simple' : uiMode;
-
   return (
     <div className="min-h-screen bg-slate-50 pb-14 print:bg-white print:pb-0">
-      {effectiveUiMode === 'simple' ? (
-        <SimpleModeView
-          metricsList={metricsList}
-          activeMetricsList={activeMetricsList}
-          weighted={weighted}
-          ingredients={state.ingredients}
-          packaging={state.packaging}
-          settings={state.settings}
-          hiddenCosts={state.hiddenCosts}
-          onUpdateSettings={updateSettings}
-          isReadOnly={isReadOnly}
-          canPublishOnline={isLocalEditor}
-          isPublishing={isPublishing}
-          cloudSyncStatus={cloudSyncStatus}
-          activityCount={state.activityLogs?.length ?? 0}
-          onOpenHistory={() => setHistoryOpen(true)}
-          onPublishOnline={handlePublishOnline}
-          onCopyOnlineLink={handleCopyOnlineLink}
-          onSwitchToPro={() => switchUiMode('pro')}
-          onOpenQuickAdd={openQuickAdd}
-          onDuplicateMenu={openDuplicateMenu}
-          onUpdateMenu={updateMenu}
-          onDeleteMenu={deleteMenu}
-          onApplyPricingPlan={(plan) => {
-            applyPricingPlan(plan, metricsList);
-            showToast(
-              plan === 'promo_ready'
-                ? 'ปรับราคาทุกเมนูเผื่อลด 15% ให้แล้ว'
-                : 'กลับไปใช้ราคาเดิมแล้ว'
-            );
-          }}
-          onToggleHiddenCosts={(include) => updateHiddenCosts({ includeHiddenCosts: include })}
-          onUpdateIngredient={updateIngredient}
-          onUpdatePackaging={updatePackaging}
-          onApplyMakroPreset={() => {
-            applyMakroWholesalePreset();
-            showToast('ใช้ราคาแม็คโคร (ค่าแก้ว+น้ำแข็ง 3.21 บ.) ให้แล้ว');
-          }}
-          onRestoreHandoffCosts={() => {
-            restoreHandoffCostDefaults();
-            showToast('กลับไปใช้ราคาประมาณการเดิม (6.00 บ.) แล้ว');
-          }}
-        />
-      ) : (
-        <Suspense
-          fallback={
-            <div className="flex min-h-[50vh] items-center justify-center text-sm font-bold text-slate-500">
-              กำลังโหลดโหมดแบบละเอียด...
-            </div>
-          }
-        >
-          <HeaderBar
-            settings={state.settings}
-            hiddenCosts={state.hiddenCosts}
-            onUpdateSettings={updateSettings}
-            onToggleHiddenCosts={(include) => updateHiddenCosts({ includeHiddenCosts: include })}
-            onOpenQuickAdd={openQuickAdd}
-            onOpenSync={() => setSyncOpen(true)}
-            cloudSyncStatus={cloudSyncStatus}
-            activityCount={state.activityLogs?.length ?? 0}
-            onOpenHistory={() => setHistoryOpen(true)}
-            onSwitchToSimple={() => switchUiMode('simple')}
-            canPublishOnline={isLocalEditor}
-            onPublishOnline={handlePublishOnline}
-            onCopyOnlineLink={handleCopyOnlineLink}
-            isPublishing={isPublishing}
-            onReset={handleReset}
-          />
-
-          <main className="mx-auto max-w-7xl space-y-5 px-4 pt-5 sm:px-6 print:max-w-none print:p-0">
-        <KpiStrip
-          activeMetricsList={activeMetricsList}
-          totalMenuCount={state.menus.length}
-          weighted={weighted}
-          breakEven={breakEven}
-          estimatedCount={estimatedCount}
-          includeHiddenCosts={state.hiddenCosts.includeHiddenCosts}
-          onJumpToEstimated={() => {
-            setOnlyEstimated(true);
-            setActiveTab('ingredients');
-          }}
-        />
-
-        {/* Navigation Tabs */}
-        <nav className="flex gap-1 overflow-x-auto rounded-2xl border border-slate-200 bg-white p-1.5 shadow-xs print:hidden">
-          {tabs.map((tab) => {
-            const active = activeTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setActiveTab(tab.id)}
-                className={`flex shrink-0 items-center gap-1.5 rounded-xl px-2.5 py-2 text-xs font-semibold transition ${
-                  active
-                    ? 'bg-emerald-600 text-white shadow-xs'
-                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-                }`}
-              >
-                {tab.icon}
-                <span>{tab.label}</span>
-                {tab.badge && (
-                  <span
-                    className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
-                      active
-                        ? 'bg-white/20 text-white'
-                        : tab.id === 'ingredients'
-                          ? 'bg-amber-100 text-amber-800'
-                          : 'bg-slate-100 text-slate-600'
-                    }`}
-                  >
-                    {tab.badge}
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </nav>
-
-        {/* Active Tab View */}
-        {activeTab === 'menus' && (
-          <MenusTab
-            metricsList={metricsList}
-            ingredients={state.ingredients}
-            settings={state.settings}
-            includeHiddenCosts={state.hiddenCosts.includeHiddenCosts}
-            onUpdateMenu={updateMenu}
-            onSetAllMenusActive={(active) => {
-              setAllMenusActive(active);
-              showToast(
-                active
-                  ? 'เปิดขายครบทุกเมนูแล้ว'
-                  : 'พักทุกเมนูไว้แล้ว — กดเปิดเฉพาะเมนูที่คุณขายได้เลย'
-              );
-            }}
-            onApplyPricingPlan={(plan) => {
-              applyPricingPlan(plan, metricsList);
-              const label =
-                plan === 'handoff'
-                  ? 'แผน A (ฐานเดิม)'
-                  : plan === 'promo_ready'
-                    ? 'แผน B (แนะนำพร้อมโปร 15%)'
-                    : 'แผน C (สูตร @aezs.tk)';
-              showToast(`อัปเดตราคาขายทั้ง ${state.menus.length} เมนูตาม${label}แล้ว`);
-            }}
-            onDeleteMenu={deleteMenu}
-            onUpdateSettings={updateSettings}
-            onOpenQuickAdd={openQuickAdd}
-            onDuplicateMenu={openDuplicateMenu}
-            onSimulateMenuPromo={handleSimulateMenuPromo}
-            onJumpToIngredients={() => setActiveTab('ingredients')}
-            onJumpToSimulator={() => setActiveTab('simulator')}
-          />
-        )}
-
-        {activeTab === 'ingredients' && (
-          <IngredientsTab
-            ingredients={state.ingredients}
-            packaging={state.packaging}
-            onlyEstimated={onlyEstimated}
-            onSetOnlyEstimated={setOnlyEstimated}
-            onUpdateIngredient={updateIngredient}
-            onDeleteIngredient={deleteIngredient}
-            onUpdatePackaging={updatePackaging}
-            onDeletePackaging={deletePackaging}
-            onApplyMakroPreset={() => {
-              applyMakroWholesalePreset();
-              setOnlyEstimated(false);
-              showToast('โหลดราคาขายส่งจริง (Makro PRO) ครบทั้ง 8 รายการแล้ว');
-            }}
-            onRestoreHandoffCosts={() => {
-              restoreHandoffCostDefaults();
-              showToast('สลับกลับราคาตั้งต้นตาม Handoff แล้ว');
-            }}
-            onOpenQuickAdd={openQuickAdd}
-          />
-        )}
-
-        {activeTab === 'capex' && (
-          <HiddenCapexTab
-            hiddenCosts={state.hiddenCosts}
-            equipment={state.equipment}
-            breakEven={breakEven}
-            avgRawIngredientCost={weighted.avgRawIngredientCost}
-            onUpdateHiddenCosts={updateHiddenCosts}
-            onUpdateEquipment={updateEquipment}
-            onDeleteEquipment={deleteEquipment}
-            onOpenQuickAdd={openQuickAdd}
-          />
-        )}
-
-        {activeTab === 'simulator' && (
-          <SimulatorTab
-            metricsList={metricsList}
-            weighted={weighted}
-            settings={state.settings}
-            includeHiddenCosts={state.hiddenCosts.includeHiddenCosts}
-            openDaysPerMonth={state.hiddenCosts.openDaysPerMonth}
-            promoSim={state.promoSim}
-            combos={state.combos}
-            grabAdsSim={state.grabAdsSim}
-            onUpdatePromoSim={updatePromoSim}
-            onUpdateCombo={updateCombo}
-            onAddCombo={addCombo}
-            onDeleteCombo={deleteCombo}
-            onUpdateGrabAdsSim={updateGrabAdsSim}
-          />
-        )}
-
-        {activeTab === 'tiktok' && (
-          <TikTokInsightsTab
-            metricsList={metricsList}
-            settings={state.settings}
-            onJumpToSimulator={() => setActiveTab('simulator')}
-          />
-        )}
-
-        {activeTab === 'launch' && (
-          <LaunchExportTab
-            metricsList={metricsList}
-            combos={state.combos}
-            settings={state.settings}
-            includeHiddenCosts={state.hiddenCosts.includeHiddenCosts}
-            launchProjection={launchProjection}
-            checklist={state.launchChecklist ?? {}}
-            onToggleChecklist={toggleChecklistItem}
-            onExportJson={() => {
-              exportJson();
-              showToast('ดาวน์โหลดไฟล์สำรอง JSON แล้ว');
-            }}
-            onNotify={showToast}
-          />
-        )}
-
-        {activeTab === 'ops' && (
-          <DailyOpsTab
-            menus={state.menus}
-            ingredients={state.ingredients}
-            packaging={state.packaging}
-            metricsList={metricsList}
-            settings={state.settings}
-            hiddenCosts={state.hiddenCosts}
-            totalCapex={breakEven.totalCapex}
-            dailyLogs={state.dailyLogs ?? []}
-            onAddDailyLog={addDailyLog}
-            onAddDailyLogsBulk={addDailyLogsBulk}
-            onDeleteDailyLog={deleteDailyLog}
-            onLoadDemoLogs={loadDemoDailyLogs}
-            onClearDailyLogs={clearDailyLogs}
-            onNotify={showToast}
-          />
-        )}
-          </main>
-        </Suspense>
-      )}
+      <SimpleModeView
+        metricsList={metricsList}
+        activeMetricsList={activeMetricsList}
+        weighted={weighted}
+        ingredients={state.ingredients}
+        packaging={state.packaging}
+        equipment={state.equipment}
+        breakEven={breakEven}
+        settings={state.settings}
+        hiddenCosts={state.hiddenCosts}
+        onUpdateSettings={updateSettings}
+        isReadOnly={isReadOnly}
+        canPublishOnline={isLocalEditor}
+        isPublishing={isPublishing}
+        cloudSyncStatus={cloudSyncStatus}
+        activityCount={state.activityLogs?.length ?? 0}
+        onOpenHistory={() => setHistoryOpen(true)}
+        onPublishOnline={handlePublishOnline}
+        onCopyOnlineLink={handleCopyOnlineLink}
+        onOpenQuickAdd={openQuickAdd}
+        onDuplicateMenu={openDuplicateMenu}
+        onUpdateMenu={updateMenu}
+        onDeleteMenu={deleteMenu}
+        onApplyPricingPlan={(plan) => {
+          applyPricingPlan(plan, metricsList);
+          showToast(
+            plan === 'promo_ready'
+              ? 'ปรับราคาทุกเมนูเผื่อลด 15% ให้แล้ว'
+              : 'กลับไปใช้ราคาเดิมแล้ว'
+          );
+        }}
+        onUpdateHiddenCosts={updateHiddenCosts}
+        onUpdateEquipment={updateEquipment}
+        onDeleteEquipment={deleteEquipment}
+        onUpdateIngredient={updateIngredient}
+        onUpdatePackaging={updatePackaging}
+        onApplyMakroPreset={() => {
+          applyMakroWholesalePreset();
+          showToast('ใช้ราคาแม็คโคร (ค่าแก้ว+น้ำแข็ง 3.21 บ.) ให้แล้ว');
+        }}
+        onRestoreHandoffCosts={() => {
+          restoreHandoffCostDefaults();
+          showToast('กลับไปใช้ราคาประมาณการเดิม (6.00 บ.) แล้ว');
+        }}
+      />
 
       {/* Unified Easy Add Modal (Lazy-loaded only when opened) */}
       {!isReadOnly && quickAddOpen && (
@@ -629,25 +247,6 @@ export default function App() {
             onAddIngredient={addIngredient}
             onAddPackaging={addPackaging}
             onAddEquipment={addEquipment}
-            onNotify={showToast}
-          />
-        </Suspense>
-      )}
-
-      {/* Cross-Device Sync & Backup Modal (Lazy-loaded only when opened) */}
-      {!isReadOnly && syncOpen && (
-        <Suspense fallback={null}>
-          <SyncModal
-            open={syncOpen}
-            state={state}
-            onClose={() => setSyncOpen(false)}
-            onApplySyncedState={applySyncedState}
-            onExportJson={() => {
-              exportJson();
-              showToast('ดาวน์โหลดไฟล์สำรอง JSON แล้ว');
-            }}
-            onImportJson={handleImport}
-            onReset={handleReset}
             onNotify={showToast}
           />
         </Suspense>
