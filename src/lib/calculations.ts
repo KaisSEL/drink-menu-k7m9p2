@@ -382,22 +382,57 @@ export function getPackagingItemUnitCost(item: PackagingItem): number {
   return Math.max(0, item.packPrice) / item.packQty;
 }
 
+export type FoodPackagingGroup = 'fries' | 'wonton' | 'toast';
+
+export function inferFoodGroupFromMenu(
+  menu: Pick<MenuItem, 'category' | 'name'>
+): FoodPackagingGroup | undefined {
+  if (menu.category === 'other') return 'toast';
+  if (menu.category === 'fried') {
+    const lower = menu.name.toLowerCase();
+    if (lower.includes('เกี๊ยว')) return 'wonton';
+    return 'fries';
+  }
+  return undefined;
+}
+
+export function getPackagingItemsForOrder(
+  items: PackagingItem[],
+  cupSize: CupSize = '20oz',
+  menuCategory?: MenuCategory,
+  foodGroup?: FoodPackagingGroup
+): PackagingItem[] {
+  const isFoodMenu = menuCategory === 'fried' || menuCategory === 'other' || Boolean(foodGroup);
+  const resolvedFoodGroup: FoodPackagingGroup | undefined =
+    foodGroup ??
+    (menuCategory === 'other' ? 'toast' : menuCategory === 'fried' ? 'fries' : undefined);
+
+  return items.filter((item) => {
+    if (!item.active || item.packQty <= 0) return false;
+    const scope = item.appliesTo ?? 'all';
+    if (isFoodMenu) {
+      if (scope !== 'fried') return false;
+      if (resolvedFoodGroup && item.usageGroups && item.usageGroups.length > 0) {
+        return item.usageGroups.includes(resolvedFoodGroup);
+      }
+      return true;
+    }
+    if (scope === 'fried') return false;
+    if (scope !== 'all' && scope !== cupSize) return false;
+    return true;
+  });
+}
+
 export function getPackagingCostPerCup(
   items: PackagingItem[],
   cupSize: CupSize = '20oz',
-  menuCategory?: MenuCategory
+  menuCategory?: MenuCategory,
+  foodGroup?: FoodPackagingGroup
 ): number {
-  const isFoodMenu = menuCategory === 'fried' || menuCategory === 'other';
-  return items.reduce((sum, item) => {
-    const scope = item.appliesTo ?? 'all';
-    if (isFoodMenu) {
-      if (scope !== 'fried') return sum;
-      return sum + getPackagingItemUnitCost(item);
-    }
-    if (scope === 'fried') return sum;
-    if (scope !== 'all' && scope !== cupSize) return sum;
-    return sum + getPackagingItemUnitCost(item);
-  }, 0);
+  return getPackagingItemsForOrder(items, cupSize, menuCategory, foodGroup).reduce(
+    (sum, item) => sum + getPackagingItemUnitCost(item),
+    0
+  );
 }
 
 export function getUtilitiesPerCup(hidden: HiddenCostConfig): number {
@@ -466,7 +501,8 @@ export function calculateMenuMetrics(
   const packagingCost = getPackagingCostPerCup(
     packaging,
     menu.cupSize ?? '20oz',
-    menu.category
+    menu.category,
+    inferFoodGroupFromMenu(menu)
   );
   const extraCostPerCup = Math.max(0, menu.extraCostPerCup ?? 0);
   const baselineTotalCost = rawIngredientCost + packagingCost + extraCostPerCup;

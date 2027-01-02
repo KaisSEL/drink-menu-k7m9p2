@@ -670,4 +670,56 @@ describe('Phase 3 Operations — Makro Shopping List, Daily P&L Tracker & Export
       'ชิ้นละ 4.50 บ.'
     );
   });
+
+  it('calculates exact per-order disposable packaging for fries (2.59), wonton (2.46), and toast (2.31)', () => {
+    const disposablePkg = [
+      ...packaging.map((p) =>
+        p.id === 'fried_box'
+          ? { ...p, packPrice: 96, packQty: 50, active: true, usageGroups: ['fries', 'wonton', 'toast'] as ('fries' | 'wonton' | 'toast')[] }
+          : p.id === 'fried_sauce'
+            ? { ...p, active: false }
+            : p
+      ),
+      {
+        id: 'dip_cup',
+        name: 'ถ้วยน้ำจิ้ม',
+        packPrice: 14,
+        packQty: 50,
+        unitLabel: 'ใบ',
+        active: true,
+        isEstimated: false,
+        appliesTo: 'fried' as const,
+        usageGroups: ['fries', 'wonton'] as ('fries' | 'wonton')[],
+      },
+      {
+        id: 'baking_paper',
+        name: 'กระดาษรองอบขนม',
+        packPrice: 26,
+        packQty: 100,
+        unitLabel: 'แผ่น',
+        active: true,
+        isEstimated: false,
+        appliesTo: 'fried' as const,
+        usageGroups: ['fries', 'wonton', 'toast'] as ('fries' | 'wonton' | 'toast')[],
+      },
+      {
+        id: 'food_skewer',
+        name: 'ไม้เสียบ / ไม้จิ้ม',
+        packPrice: 13,
+        packQty: 100,
+        unitLabel: 'ชิ้น',
+        active: true,
+        isEstimated: false,
+        appliesTo: 'fried' as const,
+        usageGroups: ['fries', 'toast'] as ('fries' | 'toast')[],
+      },
+    ];
+
+    expect(getPackagingCostPerCup(disposablePkg, '20oz', 'fried', 'fries')).toBeCloseTo(2.59, 4);
+    expect(getPackagingCostPerCup(disposablePkg, '20oz', 'fried', 'wonton')).toBeCloseTo(2.46, 4);
+    expect(getPackagingCostPerCup(disposablePkg, '20oz', 'other', 'toast')).toBeCloseTo(2.31, 4);
+    // Drink packaging remains completely unaffected
+    expect(getPackagingCostPerCup(disposablePkg, '20oz', 'tea')).toBeCloseTo(6.0, 4);
+    expect(getPackagingCostPerCup(disposablePkg, '16oz', 'coffee')).toBeCloseTo(5.3, 4);
+  });
 });

@@ -49,35 +49,6 @@ export const PURCHASE_GROUP_BADGES: Record<
   },
 };
 
-export interface SharedEquipmentGuideItem {
-  title: string;
-  usedFor: PurchaseCatalogGroup[];
-  detail: string;
-}
-
-export const SHARED_EQUIPMENT_GUIDE: SharedEquipmentGuideItem[] = [
-  {
-    title: 'หม้อทอดไฟฟ้า / กระทะทอด + ตะแกรงสะเด็ดน้ำมัน + ที่คีบ',
-    usedFor: ['fries', 'wonton'],
-    detail: 'ทอดเฟรนช์ฟรายส์และเกี๊ยวทอดสลับกันได้ในหม้อเดียว แค่กรองเศษแป้งหลังทอด',
-  },
-  {
-    title: 'ตาชั่งดิจิทัล',
-    usedFor: ['drink', 'fries', 'wonton', 'toast'],
-    detail: 'ชั่งกรัมเฟรนช์ฟรายส์/เกี๊ยวต่อกล่อง และชั่งผงชงน้ำให้ต้นทุนเป๊ะทุกออเดอร์',
-  },
-  {
-    title: 'เตาปิ้ง / เตาติ๊ง + พายปาดเนย + มีดหั่นขนมปัง',
-    usedFor: ['toast', 'fries', 'wonton'],
-    detail: 'ปิ้งขนมปังหน้าเนย/ฟิลลิ่ง และเตาติ๊งยังใช้อุ่นของทอดให้กรอบก่อนส่งได้ด้วย',
-  },
-  {
-    title: 'ขวดบีบซอส + ถ้วยตวง + ช้อนตวง',
-    usedFor: ['drink', 'fries', 'wonton', 'toast'],
-    detail: 'คุมปริมาณซอสชีส/ซอสมะเขือเทศ/มายองเนส/นมข้นหวานให้เท่ากันทุกกล่องและทุกแก้ว',
-  },
-];
-
 function derivePrimarySection(groups: PurchaseCatalogGroup[]): PrimaryCatalogSection {
   if (groups.includes('drink')) return 'drink';
   if (groups.includes('fries') || groups.includes('wonton')) return 'fried';
@@ -183,11 +154,21 @@ export function getPackagingCatalogInfo(pkg: PackagingItem): CatalogItemClassifi
 
   const lower = pkg.name.toLowerCase();
 
+  if (pkg.id === 'dip_cup' || lower.includes('ถ้วยน้ำจิ้ม')) {
+    return { primarySection: 'fried', groups: ['fries', 'wonton'], isShared: true };
+  }
   if (
+    pkg.id === 'baking_paper' ||
     pkg.id === 'fried_box' ||
-    ['กล่องกระดาษ', 'กระดาษซับมัน', 'ส้อม', 'ไม้จิ้ม'].some((kw) => lower.includes(kw))
+    ['กระดาษรองอบ', 'กระดาษซับมัน', 'กล่องกระดาษ'].some((kw) => lower.includes(kw))
   ) {
     return { primarySection: 'fried', groups: ['fries', 'wonton', 'toast'], isShared: true };
+  }
+  if (
+    pkg.id === 'food_skewer' ||
+    ['ไม้เสียบ', 'ไม้จิ้ม', 'ส้อม'].some((kw) => lower.includes(kw))
+  ) {
+    return { primarySection: 'fried', groups: ['fries', 'toast'], isShared: true };
   }
   if (pkg.id === 'carry_bag' || lower.includes('ถุงหิ้ว')) {
     return {

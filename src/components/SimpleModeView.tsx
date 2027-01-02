@@ -43,7 +43,6 @@ import {
   getPackagingCatalogInfo,
   PURCHASE_CATALOG_FILTERS,
   PURCHASE_GROUP_BADGES,
-  SHARED_EQUIPMENT_GUIDE,
   type CatalogItemClassification,
   type PurchaseCatalogFilter,
 } from '../data/purchaseCatalog';
@@ -53,6 +52,7 @@ import {
   getMenuSellingPrice,
   getNetReceiveRate,
   getPackagingCostPerCup,
+  getPackagingItemsForOrder,
   getPackagingItemUnitCost,
   type MenuMetrics,
   type WeightedAveragesResult,
@@ -147,7 +147,6 @@ export function SimpleModeView({
   // Tab 2 ("ราคาของที่ซื้อ") clean separated catalog state
   const [costFilter, setCostFilter] = useState<PurchaseCatalogFilter>('all');
   const [costSearch, setCostSearch] = useState<string>('');
-  const [showSharedEquip, setShowSharedEquip] = useState<boolean>(false);
 
   // Simple Tab 3 ("ยิงแอด Grab") state — flexible budget & per-order payment calibrated to @aezs.tk
   const [adBudgetCap, setAdBudgetCap] = useState<number>(300);
@@ -177,8 +176,30 @@ export function SimpleModeView({
   const activePlatform = getPlatformInfo(settings.platform);
   const packagingPerCup20 = getPackagingCostPerCup(packaging, '20oz');
   const packagingPerCup16 = getPackagingCostPerCup(packaging, '16oz');
-  const packagingPerFried = getPackagingCostPerCup(packaging, '20oz', 'fried');
   const isUsingMakro = packagingPerCup20 < 4.5;
+
+  const disposablePerOrder = useMemo(() => {
+    const buildSummary = (items: PackagingItem[]) => {
+      const lines = items.map((item) => ({
+        id: item.id,
+        name: item.name,
+        cost: getPackagingItemUnitCost(item),
+      }));
+      const total = lines.reduce((sum, l) => sum + l.cost, 0);
+      return { lines, total };
+    };
+    const carryBagItem = packaging.find((p) => p.id === 'carry_bag' && p.active);
+    const dipCupItem = packaging.find((p) => p.id === 'dip_cup' && p.active);
+    return {
+      drink20: buildSummary(getPackagingItemsForOrder(packaging, '20oz', 'tea')),
+      drink16: buildSummary(getPackagingItemsForOrder(packaging, '16oz', 'coffee')),
+      fries: buildSummary(getPackagingItemsForOrder(packaging, '20oz', 'fried', 'fries')),
+      wonton: buildSummary(getPackagingItemsForOrder(packaging, '20oz', 'fried', 'wonton')),
+      toast: buildSummary(getPackagingItemsForOrder(packaging, '20oz', 'other', 'toast')),
+      carryBagCost: carryBagItem ? getPackagingItemUnitCost(carryBagItem) : 0,
+      dipCupCost: dipCupItem ? getPackagingItemUnitCost(dipCupItem) : 0,
+    };
+  }, [packaging]);
 
   const purchaseCatalog = useMemo(() => {
     const q = costSearch.trim().toLowerCase();
@@ -212,9 +233,6 @@ export function SimpleModeView({
     const toastReusableIng = visibleIng.filter(
       ({ info }) => info.primarySection !== 'toast' && info.groups.includes('toast')
     );
-    const sharedFoodBox = visiblePkg.find(
-      ({ item, info }) => item.id === 'fried_box' || (info.primarySection === 'fried' && info.groups.includes('toast'))
-    );
 
     const counts: Record<PurchaseCatalogFilter, number> = {
       all: visiblePkg.length + visibleIng.length,
@@ -247,7 +265,6 @@ export function SimpleModeView({
       sharedPkg,
       sharedIng,
       toastReusableIng,
-      sharedFoodBox,
       counts,
       verifiedCount,
       estimatedCount,
@@ -256,7 +273,7 @@ export function SimpleModeView({
   }, [packaging, ingredients, isReadOnly, costSearch]);
 
   const renderPackagingCard = (pkg: PackagingItem, info: CatalogItemClassification) => {
-    const unitCost = getPackagingItemUnitCost(pkg);
+    const rawUnitCost = pkg.packQty > 0 ? Math.max(0, pkg.packPrice) / pkg.packQty : 0;
     const sharedLabels = info.groups.map((g) => PURCHASE_GROUP_BADGES[g].label).join(' + ');
     return (
       <div
@@ -326,8 +343,13 @@ export function SimpleModeView({
               </div>
             </div>
           </div>
-          <span className="shrink-0 rounded-lg bg-emerald-50 px-2.5 py-1 text-sm font-bold text-emerald-800 tabular-nums">
-            ตก{pkg.unitLabel}ละ {unitCost.toFixed(2)} บ.
+          <span
+            className={`shrink-0 rounded-lg px-2.5 py-1 text-sm font-bold tabular-nums ${
+              pkg.active ? 'bg-emerald-50 text-emerald-800' : 'bg-slate-100 text-slate-500'
+            }`}
+          >
+            ตก{pkg.unitLabel}ละ {rawUnitCost.toFixed(2)} บ.
+            {!pkg.active && <span className="ml-1 text-[10px] font-semibold">(ปิดอยู่)</span>}
           </span>
         </div>
 
@@ -1915,16 +1937,22 @@ export function SimpleModeView({
             {/* Top Summary & Action Banner */}
             <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4 sm:p-5">
               <div className="space-y-1.5">
-                <div className="flex flex-wrap items-center gap-2 text-sm font-bold text-emerald-950 tabular-nums">
-                  <span>ค่าแพ็กเกจ:</span>
+                <div className="flex flex-wrap items-center gap-2 text-xs font-bold text-emerald-950 tabular-nums sm:text-sm">
+                  <span>อุปกรณ์ใช้แล้วทิ้ง/ออเดอร์:</span>
                   <span className="rounded-lg bg-white px-2.5 py-0.5 text-emerald-700 ring-1 ring-emerald-200">
-                    🥤 20 oz = {packagingPerCup20.toFixed(2)} บ.
+                    🥤 20 oz = {disposablePerOrder.drink20.total.toFixed(2)} บ.
                   </span>
                   <span className="rounded-lg bg-white px-2.5 py-0.5 text-sky-700 ring-1 ring-sky-200">
-                    🥤 16 oz = {packagingPerCup16.toFixed(2)} บ.
+                    🥤 16 oz = {disposablePerOrder.drink16.total.toFixed(2)} บ.
                   </span>
                   <span className="rounded-lg bg-white px-2.5 py-0.5 text-orange-700 ring-1 ring-orange-200">
-                    🍟 ของทอด/ขนมปัง = {packagingPerFried.toFixed(2)} บ.
+                    🍟 ฟรายส์ = {disposablePerOrder.fries.total.toFixed(2)} บ.
+                  </span>
+                  <span className="rounded-lg bg-white px-2.5 py-0.5 text-amber-800 ring-1 ring-amber-200">
+                    🥟 เกี๊ยวทอด = {disposablePerOrder.wonton.total.toFixed(2)} บ.
+                  </span>
+                  <span className="rounded-lg bg-white px-2.5 py-0.5 text-indigo-700 ring-1 ring-indigo-200">
+                    🍞 ขนมปังปิ้ง = {disposablePerOrder.toast.total.toFixed(2)} บ.
                   </span>
                 </div>
                 <p className="text-xs text-slate-600">
@@ -1975,6 +2003,97 @@ export function SimpleModeView({
                 </div>
               )}
             </div>
+
+            {/* Live Disposable Cost Per Order Breakdown (No Reusable Pots/Pans) */}
+            <section className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-sm font-extrabold text-slate-900 sm:text-base">
+                    📦 สรุปอุปกรณ์ใช้แล้วทิ้งต่อ 1 ออเดอร์ (คำนวณอัตโนมัติจากของที่ติ๊กเปิด)
+                  </h2>
+                  <p className="text-xs text-slate-500">
+                    นับเฉพาะของใช้แล้วทิ้งจริงต่อออเดอร์ (ไม่รวมกระทะ/อุปกรณ์ใช้ซ้ำ)
+                  </p>
+                </div>
+              </div>
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-5">
+                {[
+                  {
+                    key: 'drink20',
+                    emoji: '🥤',
+                    title: 'น้ำ 20 oz',
+                    data: disposablePerOrder.drink20,
+                    cardClass: 'border-emerald-200 bg-emerald-50/50',
+                    priceClass: 'text-emerald-700',
+                  },
+                  {
+                    key: 'drink16',
+                    emoji: '🥤',
+                    title: 'น้ำ 16 oz',
+                    data: disposablePerOrder.drink16,
+                    cardClass: 'border-sky-200 bg-sky-50/50',
+                    priceClass: 'text-sky-700',
+                  },
+                  {
+                    key: 'fries',
+                    emoji: '🍟',
+                    title: 'เฟรนช์ฟรายส์',
+                    data: disposablePerOrder.fries,
+                    cardClass: 'border-orange-200 bg-orange-50/60',
+                    priceClass: 'text-orange-700',
+                  },
+                  {
+                    key: 'wonton',
+                    emoji: '🥟',
+                    title: 'เกี๊ยวทอด',
+                    data: disposablePerOrder.wonton,
+                    cardClass: 'border-amber-200 bg-amber-50/60',
+                    priceClass: 'text-amber-800',
+                  },
+                  {
+                    key: 'toast',
+                    emoji: '🍞',
+                    title: 'ขนมปังปิ้ง',
+                    data: disposablePerOrder.toast,
+                    cardClass: 'border-indigo-200 bg-indigo-50/60',
+                    priceClass: 'text-indigo-700',
+                  },
+                ].map((box) => (
+                  <div
+                    key={box.key}
+                    className={`rounded-xl border p-3 ${box.cardClass}`}
+                  >
+                    <div className="flex items-baseline justify-between gap-1">
+                      <span className="text-xs font-extrabold text-slate-800">
+                        {box.emoji} {box.title}
+                      </span>
+                      <span className={`text-base font-black tabular-nums ${box.priceClass}`}>
+                        {box.data.total.toFixed(2)} บ.
+                      </span>
+                    </div>
+                    <ul className="mt-2 space-y-0.5 text-[11px] text-slate-600 tabular-nums">
+                      {box.data.lines.map((line) => (
+                        <li key={`${box.key}-${line.id}`} className="flex justify-between gap-2">
+                          <span className="truncate">{line.name}</span>
+                          <span className="shrink-0 font-semibold text-slate-800">
+                            {line.cost.toFixed(2)}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ))}
+              </div>
+              <p className="text-[11px] leading-relaxed text-slate-500 tabular-nums">
+                หมายเหตุ: ของทอด/ขนมปังยังไม่รวมถุงหิ้ว
+                {disposablePerOrder.carryBagCost > 0
+                  ? ` (ถ้าสั่งแยกไม่สั่งน้ำ บวกถุงหิ้วเพิ่ม +${disposablePerOrder.carryBagCost.toFixed(2)} บ.)`
+                  : ''}
+                {disposablePerOrder.dipCupCost > 0
+                  ? ` · ถ้าเฟรนช์ฟรายส์ใส่ซอส 2 ถ้วย บวกถ้วยน้ำจิ้มเพิ่ม +${disposablePerOrder.dipCupCost.toFixed(2)} บ.`
+                  : ''}
+              </p>
+            </section>
 
             {/* Catalog Filter Pills + Search */}
             <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-xs sm:p-4">
@@ -2117,14 +2236,15 @@ export function SimpleModeView({
                           </div>
                         </div>
                         <span className="rounded-xl bg-white px-3 py-1 text-xs font-bold text-orange-800 ring-1 ring-orange-200 tabular-nums">
-                          แพ็กเกจของทอด/กล่อง = {packagingPerFried.toFixed(2)} บ.
+                          🍟 ฟรายส์ {disposablePerOrder.fries.total.toFixed(2)} บ. · 🥟 เกี๊ยว{' '}
+                          {disposablePerOrder.wonton.total.toFixed(2)} บ.
                         </span>
                       </div>
 
                       {purchaseCatalog.friedPkg.length > 0 && (
                         <div className="space-y-2.5">
                           <h3 className="text-sm font-bold text-slate-800">
-                            📦 แพ็กเกจจิ้งของทอด (กล่องกระดาษ · ซอสซอง)
+                            📦 อุปกรณ์ใช้แล้วทิ้งของทอด &amp; ขนมปัง (กล่อง · ถ้วยน้ำจิ้ม · กระดาษรองอบ · ไม้จิ้ม)
                           </h3>
                           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                             {purchaseCatalog.friedPkg.map(({ item, info }) =>
@@ -2168,13 +2288,11 @@ export function SimpleModeView({
                             </p>
                           </div>
                         </div>
-                        {purchaseCatalog.sharedFoodBox && (
-                          <span className="rounded-xl bg-white px-3 py-1 text-xs font-bold text-indigo-800 ring-1 ring-indigo-200 tabular-nums">
-                            ♻️ ใช้กล่องร่วม: {purchaseCatalog.sharedFoodBox.item.name} (
-                            {getPackagingItemUnitCost(purchaseCatalog.sharedFoodBox.item).toFixed(2)}{' '}
-                            บ./ใบ)
-                          </span>
-                        )}
+                        <span className="rounded-xl bg-white px-3 py-1 text-xs font-bold text-indigo-800 ring-1 ring-indigo-200 tabular-nums">
+                          ♻️ อุปกรณ์ใช้แล้วทิ้งร่วม: {disposablePerOrder.toast.total.toFixed(2)}{' '}
+                          บ./กล่อง (
+                          {disposablePerOrder.toast.lines.map((l) => l.name).join(' + ')})
+                        </span>
                       </div>
 
                       {purchaseCatalog.toastPkg.length > 0 && (
@@ -2269,55 +2387,6 @@ export function SimpleModeView({
                     )}
                   </section>
                 )}
-
-                {/* Collapsible Shared Kitchen Equipment Guide */}
-                <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
-                  <button
-                    type="button"
-                    onClick={() => setShowSharedEquip((prev) => !prev)}
-                    className="flex w-full items-center justify-between gap-2 px-4 py-3.5 text-left transition hover:bg-slate-50"
-                  >
-                    <div>
-                      <div className="text-sm font-extrabold text-slate-900">
-                        🛠️ เช็กลิสต์อุปกรณ์ที่ใช้ร่วมกัน (น้ำ · เฟรนช์ฟรายส์ · เกี๊ยวทอด · ขนมปังปิ้ง)
-                      </div>
-                      <div className="text-xs text-slate-500">
-                        ดูอุปกรณ์ที่ซื้อครั้งเดียวแล้วใช้งานร่วมกันได้หลายหมวด
-                      </div>
-                    </div>
-                    {showSharedEquip || costFilter === 'shared' ? (
-                      <ChevronUp className="h-4 w-4 shrink-0 text-slate-500" />
-                    ) : (
-                      <ChevronDown className="h-4 w-4 shrink-0 text-slate-500" />
-                    )}
-                  </button>
-
-                  {(showSharedEquip || costFilter === 'shared') && (
-                    <div className="grid grid-cols-1 gap-3 border-t border-slate-100 p-4 sm:grid-cols-2">
-                      {SHARED_EQUIPMENT_GUIDE.map((eq) => (
-                        <div
-                          key={eq.title}
-                          className="rounded-xl border border-slate-200/80 bg-slate-50/80 p-3"
-                        >
-                          <div className="text-sm font-bold text-slate-900">{eq.title}</div>
-                          <div className="mt-1.5 flex flex-wrap gap-1">
-                            {eq.usedFor.map((g) => (
-                              <span
-                                key={`${eq.title}-${g}`}
-                                className={`rounded-md px-1.5 py-0.5 text-[10px] font-bold ${PURCHASE_GROUP_BADGES[g].badgeClass}`}
-                              >
-                                {PURCHASE_GROUP_BADGES[g].emoji} {PURCHASE_GROUP_BADGES[g].label}
-                              </span>
-                            ))}
-                          </div>
-                          <p className="mt-1.5 text-xs leading-relaxed text-slate-600">
-                            {eq.detail}
-                          </p>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </section>
               </div>
             )}
           </div>
