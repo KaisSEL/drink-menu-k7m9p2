@@ -402,6 +402,17 @@ export const QUICK_MENU_TEMPLATES: QuickMenuTemplate[] = [
     requiredTemplateIngredientIds: ['honey'],
   },
   {
+    id: 'tpl_orange_soda',
+    name: '🍊 ส้มโซดา',
+    category: 'soda',
+    cupSize: '20oz',
+    sellingPrice: 39,
+    recipe: [
+      { ingredientId: 'orange_syrup', amount: 45, unit: 'ml' },
+      { ingredientId: 'soda', amount: 165, unit: 'ml' },
+    ],
+  },
+  {
     id: 'tpl_french_fries',
     name: '🍟 เฟรนช์ฟรายส์ทอด',
     category: 'fried',
@@ -411,6 +422,18 @@ export const QUICK_MENU_TEMPLATES: QuickMenuTemplate[] = [
       { ingredientId: 'fries_frozen', amount: 150, unit: 'g' },
       { ingredientId: 'frying_oil', amount: 30, unit: 'ml' },
       { ingredientId: 'cheese_powder', amount: 0.5, unit: 'tbsp' },
+    ],
+  },
+  {
+    id: 'tpl_fried_wonton',
+    name: '🥟 เกี๊ยวทอดกรอบ + น้ำจิ้มบ๊วย',
+    category: 'fried',
+    cupSize: '20oz',
+    sellingPrice: 45,
+    recipe: [
+      { ingredientId: 'wonton_wrapper', amount: 100, unit: 'g' },
+      { ingredientId: 'plum_sauce', amount: 30, unit: 'g' },
+      { ingredientId: 'frying_oil', amount: 25, unit: 'ml' },
     ],
   },
   {
@@ -500,6 +523,32 @@ export const QUICK_MENU_TEMPLATES: QuickMenuTemplate[] = [
       { ingredientId: 'pandan_custard', amount: 2, unit: 'tbsp' },
     ],
     requiredTemplateIngredientIds: ['toast_bread', 'butter_spread', 'pandan_custard'],
+  },
+  {
+    id: 'tpl_toast_blueberry',
+    name: '🍞 ขนมปังปิ้งบลูเบอร์รี่',
+    category: 'other',
+    cupSize: '20oz',
+    sellingPrice: 45,
+    recipe: [
+      { ingredientId: 'toast_bread', amount: 2, unit: 'piece' },
+      { ingredientId: 'butter_spread', amount: 1, unit: 'tbsp' },
+      { ingredientId: 'blueberry_filling', amount: 30, unit: 'g' },
+    ],
+    requiredTemplateIngredientIds: ['toast_bread', 'butter_spread'],
+  },
+  {
+    id: 'tpl_toast_chocolate',
+    name: '🍞 ขนมปังปิ้งช็อกโกแลต',
+    category: 'other',
+    cupSize: '20oz',
+    sellingPrice: 45,
+    recipe: [
+      { ingredientId: 'toast_bread', amount: 2, unit: 'piece' },
+      { ingredientId: 'butter_spread', amount: 1, unit: 'tbsp' },
+      { ingredientId: 'chocolate_filling', amount: 30, unit: 'g' },
+    ],
+    requiredTemplateIngredientIds: ['toast_bread', 'butter_spread'],
   },
 ];
 

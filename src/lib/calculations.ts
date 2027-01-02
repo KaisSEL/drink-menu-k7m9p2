@@ -1,3 +1,4 @@
+import { DELIVERY_PLATFORMS } from '../data/platforms';
 import type {
   CashReturnEntry,
   ComboSet,
@@ -1219,5 +1220,228 @@ export function evaluateDailyLogs(
     totalCapex,
     capexRecoveredPct,
     capexRemaining,
+  };
+}
+
+export interface OrderLineInput {
+  menuId: string;
+  quantity: number;
+}
+
+export interface OrderCalcInput {
+  lines: OrderLineInput[];
+  platform: DeliveryPlatform | 'offline';
+  discountMode: 'none' | 'percent' | 'baht';
+  discountValue: number;
+  merchantSharePct?: number;
+  adCostBaht: number;
+  extraFeeBaht?: number;
+  includeHiddenCosts: boolean;
+}
+
+export interface OrderLineEvaluated {
+  menuId: string;
+  menuName: string;
+  category: MenuCategory;
+  cupSize: CupSize;
+  quantity: number;
+  unitPrice: number;
+  lineGrossSales: number;
+  unitIngredientCost: number;
+  unitPackagingCost: number;
+  unitHiddenCost: number;
+  unitActiveCost: number;
+  lineCost: number;
+  hasMissingPrice: boolean;
+  missingPriceNames: string[];
+}
+
+export interface OrderSummaryResult {
+  items: OrderLineEvaluated[];
+  totalUnits: number;
+  grossSales: number;
+  gpPercent: number;
+  vatPercent: number;
+  effectiveGpRate: number;
+  gpBaseBaht: number;
+  gpVatBaht: number;
+  gpTotalBaht: number;
+  totalDiscountBaht: number;
+  merchantDiscountBaht: number;
+  adCostBaht: number;
+  extraFeeBaht: number;
+  netPayoutToBank: number;
+  totalIngredientCost: number;
+  totalPackagingCost: number;
+  totalHiddenCost: number;
+  totalShopCost: number;
+  netProfit: number;
+  marginPct: number;
+  isLoss: boolean;
+  missingPriceItems: string[];
+}
+
+export function calculateOrderSummary(
+  input: OrderCalcInput,
+  menus: MenuItem[],
+  ingredients: Ingredient[],
+  packaging: PackagingItem[],
+  settings: StoreSettings,
+  hiddenCosts: HiddenCostConfig
+): OrderSummaryResult {
+  const menuMap = new Map(menus.map((m) => [m.id, m]));
+  const ingMap = new Map(ingredients.map((i) => [i.id, i]));
+
+  let gpPercent = 0;
+  let vatPercent = 0;
+  if (input.platform !== 'offline') {
+    const activePlatform = settings.platform ?? 'grab';
+    if (input.platform === activePlatform) {
+      gpPercent = settings.gpPercent;
+      vatPercent = settings.vatOnGpPercent;
+    } else {
+      const pInfo = DELIVERY_PLATFORMS[input.platform];
+      gpPercent = pInfo.defaultGpPercent;
+      vatPercent = pInfo.defaultVatPercent;
+    }
+  }
+  const effectiveGpRate = getEffectiveGpRate(gpPercent, vatPercent);
+
+  const orderSettings: StoreSettings = {
+    ...settings,
+    platform: input.platform === 'offline' ? settings.platform : input.platform,
+    gpPercent,
+    vatOnGpPercent: vatPercent,
+  };
+
+  const items: OrderLineEvaluated[] = [];
+  const missingSet = new Set<string>();
+
+  let totalUnits = 0;
+  let grossSales = 0;
+  let totalIngredientCost = 0;
+  let totalPackagingCost = 0;
+  let totalHiddenCost = 0;
+  let totalShopCost = 0;
+
+  for (const line of input.lines) {
+    const qty = Math.max(0, Math.floor(line.quantity || 0));
+    if (qty <= 0) continue;
+    const menu = menuMap.get(line.menuId);
+    if (!menu) continue;
+
+    const metrics = calculateMenuMetrics(
+      menu,
+      ingredients,
+      packaging,
+      orderSettings,
+      hiddenCosts
+    );
+    const unitPrice =
+      input.platform === 'offline'
+        ? menu.sellingPrice
+        : getMenuSellingPrice(menu, input.platform);
+    const lineGrossSales = unitPrice * qty;
+    const unitIngredientCost = metrics.rawIngredientCost + metrics.extraCostPerCup;
+    const unitPackagingCost = metrics.packagingCost;
+    const unitHiddenCost = input.includeHiddenCosts ? metrics.totalHiddenCost : 0;
+    const unitActiveCost = input.includeHiddenCosts
+      ? metrics.realTotalCost
+      : metrics.baselineTotalCost;
+    const lineCost = unitActiveCost * qty;
+
+    const cupSize = menu.cupSize ?? '20oz';
+    const lineMissing = new Set<string>();
+    for (const rLine of menu.recipe) {
+      const ing = ingMap.get(rLine.ingredientId);
+      if (ing && ing.packPrice <= 0) {
+        lineMissing.add(ing.name);
+        missingSet.add(ing.name);
+      }
+    }
+    const reqPkgs = getPackagingItemsForOrder(
+      packaging,
+      cupSize,
+      menu.category,
+      inferFoodGroupFromMenu(menu)
+    );
+    for (const pkg of reqPkgs) {
+      if (pkg.packPrice <= 0) {
+        lineMissing.add(pkg.name);
+        missingSet.add(pkg.name);
+      }
+    }
+
+    const missingPriceNames = Array.from(lineMissing);
+    items.push({
+      menuId: menu.id,
+      menuName: menu.name,
+      category: menu.category,
+      cupSize,
+      quantity: qty,
+      unitPrice,
+      lineGrossSales,
+      unitIngredientCost,
+      unitPackagingCost,
+      unitHiddenCost,
+      unitActiveCost,
+      lineCost,
+      hasMissingPrice: missingPriceNames.length > 0,
+      missingPriceNames,
+    });
+
+    totalUnits += qty;
+    grossSales += lineGrossSales;
+    totalIngredientCost += unitIngredientCost * qty;
+    totalPackagingCost += unitPackagingCost * qty;
+    totalHiddenCost += unitHiddenCost * qty;
+    totalShopCost += lineCost;
+  }
+
+  const gpBaseBaht = grossSales * (gpPercent / 100);
+  const gpVatBaht = gpBaseBaht * (vatPercent / 100);
+  const gpTotalBaht = gpBaseBaht + gpVatBaht;
+
+  const rawDiscount =
+    input.discountMode === 'percent'
+      ? grossSales * (Math.max(0, input.discountValue || 0) / 100)
+      : input.discountMode === 'baht'
+        ? Math.max(0, input.discountValue || 0)
+        : 0;
+  const totalDiscountBaht = Math.min(grossSales, rawDiscount);
+  const share = Math.min(100, Math.max(0, input.merchantSharePct ?? 100)) / 100;
+  const merchantDiscountBaht = totalDiscountBaht * share;
+
+  const adCostBaht = grossSales > 0 ? Math.max(0, input.adCostBaht || 0) : 0;
+  const extraFeeBaht = grossSales > 0 ? Math.max(0, input.extraFeeBaht || 0) : 0;
+  const netPayoutToBank =
+    grossSales - gpTotalBaht - merchantDiscountBaht - adCostBaht - extraFeeBaht;
+  const netProfit = netPayoutToBank - totalShopCost;
+  const marginPct = grossSales > 0 ? (netProfit / grossSales) * 100 : 0;
+  const isLoss = totalUnits > 0 && netProfit < 0;
+
+  return {
+    items,
+    totalUnits,
+    grossSales,
+    gpPercent,
+    vatPercent,
+    effectiveGpRate,
+    gpBaseBaht,
+    gpVatBaht,
+    gpTotalBaht,
+    totalDiscountBaht,
+    merchantDiscountBaht,
+    adCostBaht,
+    extraFeeBaht,
+    netPayoutToBank,
+    totalIngredientCost,
+    totalPackagingCost,
+    totalHiddenCost,
+    totalShopCost,
+    netProfit,
+    marginPct,
+    isLoss,
+    missingPriceItems: Array.from(missingSet),
   };
 }

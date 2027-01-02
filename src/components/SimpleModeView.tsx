@@ -14,6 +14,7 @@ import {
   Megaphone,
   Pencil,
   Plus,
+  Receipt,
   Scale,
   Search,
   ShoppingBag,
@@ -77,6 +78,7 @@ import type {
   StoreSettings,
 } from '../types/costing';
 import type { QuickAddMode } from './QuickAddModal';
+import { OrderBuilderTab } from './OrderBuilderTab';
 import type { CloudSyncStatus } from '../lib/supabaseClient';
 
 interface SimpleModeViewProps {
@@ -114,7 +116,7 @@ interface SimpleModeViewProps {
   onUpdatePackaging: (id: string, patch: Partial<PackagingItem>) => void;
 }
 
-type SimpleTab = 'menus' | 'costs' | 'capex' | 'promo';
+type SimpleTab = 'menus' | 'orders' | 'costs' | 'capex' | 'promo';
 type SimpleAdBidMode = 'safe10' | 'auto32';
 type CatalogSubView = 'pricing' | 'barista';
 
@@ -234,6 +236,8 @@ export function SimpleModeView({
     () => new Map(ingredients.map((i) => [i.id, i])),
     [ingredients]
   );
+
+  const allMenus = useMemo(() => metricsList.map((m) => m.menu), [metricsList]);
 
   const disposablePerOrder = useMemo(() => {
     const buildSummary = (items: PackagingItem[]) => {
@@ -1061,8 +1065,8 @@ export function SimpleModeView({
           </div>
         )}
 
-        {/* 4 BIG CALM TABS */}
-        <nav className="grid grid-cols-2 gap-2 rounded-2xl border border-slate-200 bg-white p-2 shadow-xs sm:grid-cols-4">
+        {/* 5 BIG CALM TABS */}
+        <nav className="grid grid-cols-2 gap-2 rounded-2xl border border-slate-200 bg-white p-2 shadow-xs sm:grid-cols-5">
           <button
             type="button"
             onClick={() => setTab('menus')}
@@ -1074,6 +1078,19 @@ export function SimpleModeView({
           >
             <Coffee className="h-5 w-5 shrink-0" />
             <span>เมนู &amp; กำไร</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setTab('orders')}
+            className={`flex items-center justify-center gap-2 rounded-xl px-3 py-3 text-sm font-extrabold transition sm:text-base ${
+              tab === 'orders'
+                ? 'bg-emerald-600 text-white shadow-xs'
+                : 'text-slate-700 hover:bg-slate-100'
+            }`}
+          >
+            <Receipt className="h-5 w-5 shrink-0" />
+            <span>จัดบิลออเดอร์</span>
           </button>
 
           <button
@@ -1105,7 +1122,7 @@ export function SimpleModeView({
           <button
             type="button"
             onClick={() => setTab('promo')}
-            className={`flex items-center justify-center gap-2 rounded-xl px-3 py-3 text-sm font-extrabold transition sm:text-base ${
+            className={`col-span-2 flex items-center justify-center gap-2 rounded-xl px-3 py-3 text-sm font-extrabold transition sm:col-span-1 sm:text-base ${
               tab === 'promo'
                 ? 'bg-emerald-600 text-white shadow-xs'
                 : 'text-slate-700 hover:bg-slate-100'
@@ -1254,6 +1271,9 @@ export function SimpleModeView({
                 </span>
                 <span className="inline-flex items-center gap-1 rounded-full bg-orange-500 px-2.5 py-0.5 text-white">
                   🍟 ของทอด
+                </span>
+                <span className="inline-flex items-center gap-1 rounded-full bg-indigo-600 px-2.5 py-0.5 text-white">
+                  🍞 ขนมปัง
                 </span>
               </div>
             </div>
@@ -1448,23 +1468,33 @@ export function SimpleModeView({
                           const cupSize = m.menu.cupSize ?? '20oz';
                           const cupStyle = CUP_SIZE_STYLES[cupSize];
                           const isFried = m.menu.category === 'fried';
+                          const isBakery = m.menu.category === 'other';
+                          const isFood = isFried || isBakery;
                           const menuImg = getMenuImageUrl(m.menu);
                           return (
                             <div
                               key={`bar-${m.menu.id}`}
                               className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm"
                             >
-                              {/* Giant Color-Coded Cup / Fried Banner */}
+                              {/* Giant Color-Coded Cup / Fried / Bakery Banner */}
                               <div
                                 className={`flex items-center justify-between gap-2 px-4 py-3.5 ${
-                                  isFried ? 'bg-orange-500 text-white' : cupStyle.bannerBg
+                                  isFried
+                                    ? 'bg-orange-500 text-white'
+                                    : isBakery
+                                      ? 'bg-indigo-600 text-white'
+                                      : cupStyle.bannerBg
                                 }`}
                               >
                                 <h3 className="text-xl font-black leading-tight tracking-tight sm:text-2xl">
                                   {m.menu.name}
                                 </h3>
                                 <span className="shrink-0 rounded-xl bg-white/20 px-3 py-1 text-base font-extrabold tracking-wide ring-1 ring-white/40">
-                                  {isFried ? '🍟 ของทอด' : `🥤 แก้ว ${cupStyle.label}`}
+                                  {isFried
+                                    ? '🍟 ของทอด'
+                                    : isBakery
+                                      ? '🍞 ขนมปังปิ้ง'
+                                      : `🥤 แก้ว ${cupStyle.label}`}
                                 </span>
                               </div>
 
@@ -1516,7 +1546,9 @@ export function SimpleModeView({
                                           : lc.line.unit === 'ml'
                                             ? 'มล.'
                                             : lc.line.unit === 'piece'
-                                              ? 'ตัก'
+                                              ? isFood
+                                                ? 'ชิ้น/แผ่น'
+                                                : 'ตัก'
                                               : 'ก.'}
                                       </span>
                                     </li>
@@ -1525,7 +1557,9 @@ export function SimpleModeView({
 
                                 {m.menu.brewSteps && (
                                   <div className="rounded-xl bg-slate-100/80 p-3.5 text-sm leading-relaxed text-slate-800">
-                                    <strong className="font-extrabold text-slate-950">วิธีชง:</strong>{' '}
+                                    <strong className="font-extrabold text-slate-950">
+                                      {isFood ? 'วิธีทำ:' : 'วิธีชง:'}
+                                    </strong>{' '}
                                     {m.menu.brewSteps}
                                   </div>
                                 )}
@@ -1563,7 +1597,11 @@ export function SimpleModeView({
                             <div
                               key={m.menu.id}
                               className={`flex flex-col justify-between overflow-hidden rounded-2xl border bg-white shadow-sm transition ${
-                                isFried ? 'border-t-4 border-t-orange-500' : cupStyle.cardTopBorder
+                                isFried
+                                  ? 'border-t-4 border-t-orange-500'
+                                  : isBakery
+                                    ? 'border-t-4 border-t-indigo-500'
+                                    : cupStyle.cardTopBorder
                               } ${
                                 isOpen
                                   ? 'border-emerald-400 ring-1 ring-emerald-200'
@@ -1576,9 +1614,11 @@ export function SimpleModeView({
                                   className={`border-b px-5 py-3.5 ${
                                     isFried
                                       ? 'border-orange-200/80 bg-orange-50/90'
-                                      : cupSize === '16oz'
-                                        ? 'border-sky-200/80 bg-sky-50/90'
-                                        : 'border-amber-200/80 bg-amber-50/90'
+                                      : isBakery
+                                        ? 'border-indigo-200/80 bg-indigo-50/90'
+                                        : cupSize === '16oz'
+                                          ? 'border-sky-200/80 bg-sky-50/90'
+                                          : 'border-amber-200/80 bg-amber-50/90'
                                   }`}
                                 >
                                   <div className="flex items-center gap-3">
@@ -1779,7 +1819,7 @@ export function SimpleModeView({
                                   <div className="text-sm font-bold">
                                     {shownProfit >= 0
                                       ? 'เหลือกำไรเข้ากระเป๋า'
-                                      : isFried
+                                      : isFood
                                         ? '⚠️ ขาดทุนต่อกล่อง!'
                                         : '⚠️ ขาดทุนต่อแก้ว!'}
                                   </div>
@@ -1802,7 +1842,7 @@ export function SimpleModeView({
                                         {grabCut.toFixed(2)} บ.
                                       </strong>{' '}
                                       ({effectiveGpPctText}%) ·{' '}
-                                      {isFried ? 'ต้นทุน+กล่อง' : 'ต้นทุน+แก้ว'}{' '}
+                                      {isFood ? 'ต้นทุน+กล่อง' : 'ต้นทุน+แก้ว'}{' '}
                                       <strong className="font-extrabold text-slate-950">
                                         {shownCost.toFixed(2)} บ.
                                       </strong>
@@ -1861,12 +1901,12 @@ export function SimpleModeView({
                                 >
                                   <span>
                                     {isOpen
-                                      ? isFried
-                                        ? 'ซ่อนสูตรทอด'
+                                      ? isFood
+                                        ? 'ซ่อนสูตรทำ'
                                         : 'ซ่อนสูตรชง'
                                       : isReadOnly
-                                        ? `ดู${isFried ? 'สูตรทอด' : 'สูตรชง'} (${m.menu.recipe.length} อย่าง)`
-                                        : `ดู / แก้${isFried ? 'สูตรทอด' : 'สูตรชง'} (${m.menu.recipe.length} อย่าง)`}
+                                        ? `ดู${isFood ? 'สูตรทำ' : 'สูตรชง'} (${m.menu.recipe.length} อย่าง)`
+                                        : `ดู / แก้${isFood ? 'สูตรทำ' : 'สูตรชง'} (${m.menu.recipe.length} อย่าง)`}
                                   </span>
                                   {isOpen ? (
                                     <ChevronUp className="h-4 w-4" />
@@ -1896,7 +1936,7 @@ export function SimpleModeView({
                                     )}
                                     {m.menu.brewSteps && (
                                       <p className="rounded-lg bg-amber-50/70 p-2.5 text-xs text-amber-950">
-                                        <strong>{isFried ? 'วิธีทำ:' : 'วิธีชง:'}</strong> {m.menu.brewSteps}
+                                        <strong>{isFood ? 'วิธีทำ:' : 'วิธีชง:'}</strong> {m.menu.brewSteps}
                                       </p>
                                     )}
 
@@ -2045,6 +2085,28 @@ export function SimpleModeView({
               </div>
             )}
           </div>
+        )}
+
+        {/* ================= TAB: จัดบิลออเดอร์ ================= */}
+        {tab === 'orders' && (
+          <OrderBuilderTab
+            menus={allMenus}
+            metricsList={metricsList}
+            ingredients={ingredients}
+            packaging={packaging}
+            settings={settings}
+            hiddenCosts={hiddenCosts}
+            cashReturns={cashReturns}
+            isReadOnly={isReadOnly}
+            onAddCashReturn={onAddCashReturn}
+            onDeleteCashReturn={onDeleteCashReturn}
+            onOpenPreviewImage={setPreviewImage}
+            onGoToPendingCosts={() => {
+              setCostFilter('pending');
+              setTab('costs');
+            }}
+            onGoToCapex={() => setTab('capex')}
+          />
         )}
 
         {/* ================= TAB 2: ราคาของที่ซื้อ (Separated Catalog: น้ำ / ของทอด / ขนมปัง / ใช้ร่วมกัน) ================= */}

@@ -25,6 +25,13 @@ const MENU_ID_TO_IMAGE: Record<string, string> = {
   orange_soda: 'orange-soda.jpg',
   lychee_soda: 'lychee-soda.jpg',
   strawberry_soda: 'strawberry-soda.jpg',
+  french_fries: 'french-fries.jpg',
+  fried_wonton: 'fried-wonton.jpg',
+  wonton_fried: 'fried-wonton.jpg',
+  toast_butter: 'toast-butter.jpg',
+  toast_butter_milk: 'toast-butter.jpg',
+  toast_blueberry: 'toast-butter.jpg',
+  toast_chocolate: 'toast-butter.jpg',
 };
 
 const NAME_KEYWORD_TO_IMAGE: Array<[string[], string]> = [
@@ -46,6 +53,9 @@ const NAME_KEYWORD_TO_IMAGE: Array<[string[], string]> = [
   [['นมสด'], 'fresh-milk.jpg'],
   [['โกโก้'], 'cocoa.jpg'],
   [['โอวัลติน'], 'ovaltine.jpg'],
+  [['เฟรนช์ฟราย', 'เฟรนฟราย', 'มันฝรั่งทอด'], 'french-fries.jpg'],
+  [['เกี๊ยวทอด', 'เกี๊ยวกรอบ', 'เกี๊ยว'], 'fried-wonton.jpg'],
+  [['ขนมปังปิ้ง', 'ขนมปัง', 'ปังปิ้ง'], 'toast-butter.jpg'],
 ];
 
 export function getMenuImageUrl(menu: Pick<MenuItem, 'id' | 'name' | 'imageUrl'>): string | null {

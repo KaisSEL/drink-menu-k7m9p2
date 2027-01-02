@@ -11,6 +11,7 @@ import {
   calculateBreakEven,
   calculateCashRecovery,
   calculateMenuMetrics,
+  calculateOrderSummary,
   calculateShoppingList,
   calculateWeightedAverages,
   evaluateDailyLogs,
@@ -30,6 +31,7 @@ import {
   getIngredientCatalogInfo,
   getPackagingCatalogInfo,
 } from '../data/purchaseCatalog';
+import { getMenuImageUrl } from '../data/menuImages';
 import {
   buildDailyLogsCsv,
   buildMenuCsv,
@@ -762,5 +764,223 @@ describe('Phase 3 Operations — Makro Shopping List, Daily P&L Tracker & Export
     expect(recovered.netSurplus).toBeCloseTo(269.25, 2);
     expect(recovered.remainingOrders).toBe(0);
     expect(recovered.recoveryPct).toBe(100);
+  });
+
+  it('resolves new grab_menu food photos for french fries, fried wonton, and butter toast', () => {
+    expect(getMenuImageUrl({ id: 'french_fries', name: 'เฟรนช์ฟรายส์ทอด' })).toContain(
+      'menu-images/french-fries.jpg'
+    );
+    expect(getMenuImageUrl({ id: 'fried_wonton', name: 'เกี๊ยวทอดกรอบ (พร้อมน้ำจิ้มบ๊วย)' })).toContain(
+      'menu-images/fried-wonton.jpg'
+    );
+    expect(getMenuImageUrl({ id: 'custom_1', name: 'ขนมปังปิ้งเนยนม' })).toContain(
+      'menu-images/toast-butter.jpg'
+    );
+  });
+
+  it('calculates multi-item GrabFood, ShopeeFood, offline, and empty orders accurately', () => {
+    const testIngredients = [
+      ...ingredients,
+      {
+        id: 'wonton_wrapper',
+        name: 'บางกอก แผ่นเกี๊ยวเหลือง',
+        category: 'fresh' as const,
+        packPrice: 39,
+        packSize: 500,
+        packUnit: 'g' as const,
+        calcUnit: 'g' as const,
+        isEstimated: false,
+      },
+      {
+        id: 'plum_sauce',
+        name: 'เซฟแพ็ค น้ำจิ้มบ๊วย',
+        category: 'topping' as const,
+        packPrice: 33,
+        packSize: 1000,
+        packUnit: 'g' as const,
+        calcUnit: 'g' as const,
+        isEstimated: false,
+      },
+      {
+        id: 'zero_oil',
+        name: 'น้ำมันทอดรอราคา',
+        category: 'mixer' as const,
+        packPrice: 0,
+        packSize: 1000,
+        packUnit: 'ml' as const,
+        calcUnit: 'ml' as const,
+        isEstimated: true,
+      },
+    ];
+
+    const testPackaging = [
+      ...packaging.filter((p) => p.appliesTo !== 'fried'),
+      {
+        id: 'fried_box',
+        name: 'กล่องกระดาษ 725 มล.',
+        packPrice: 96,
+        packQty: 50,
+        unitLabel: 'ใบ',
+        active: true,
+        isEstimated: false,
+        appliesTo: 'fried' as const,
+        usageGroups: ['fries', 'wonton', 'toast'] as ('fries' | 'wonton' | 'toast')[],
+      },
+      {
+        id: 'dip_cup',
+        name: 'ถ้วยน้ำจิ้ม',
+        packPrice: 14,
+        packQty: 50,
+        unitLabel: 'ใบ',
+        active: true,
+        isEstimated: false,
+        appliesTo: 'fried' as const,
+        usageGroups: ['fries', 'wonton'] as ('fries' | 'wonton')[],
+      },
+      {
+        id: 'baking_paper',
+        name: 'กระดาษรองอบขนม',
+        packPrice: 26,
+        packQty: 100,
+        unitLabel: 'แผ่น',
+        active: true,
+        isEstimated: false,
+        appliesTo: 'fried' as const,
+        usageGroups: ['fries', 'wonton', 'toast'] as ('fries' | 'wonton' | 'toast')[],
+      },
+      {
+        id: 'food_skewer',
+        name: 'ไม้เสียบ',
+        packPrice: 13,
+        packQty: 100,
+        unitLabel: 'ชิ้น',
+        active: true,
+        isEstimated: false,
+        appliesTo: 'fried' as const,
+        usageGroups: ['fries', 'toast'] as ('fries' | 'toast')[],
+      },
+    ];
+
+    const friedWontonMenu = {
+      id: 'fried_wonton',
+      name: 'เกี๊ยวทอดกรอบ (พร้อมน้ำจิ้มบ๊วย)',
+      category: 'fried' as const,
+      sellingPrice: 45,
+      platformPrices: { shopeefood: 49 },
+      cupSize: '20oz' as const,
+      active: true,
+      recipe: [
+        { ingredientId: 'wonton_wrapper', amount: 100, unit: 'g' as const },
+        { ingredientId: 'plum_sauce', amount: 30, unit: 'g' as const },
+        { ingredientId: 'zero_oil', amount: 25, unit: 'ml' as const },
+      ],
+    };
+
+    const testMenus = [...menus, friedWontonMenu];
+
+    // 1) Multi-item GrabFood order: 2× Thai Tea (45) + 1× Fried Wonton (45) = 135 THB, 5% disc, 17.79 ad
+    const grabOrder = calculateOrderSummary(
+      {
+        lines: [
+          { menuId: 'thai_tea_iced', quantity: 2 },
+          { menuId: 'fried_wonton', quantity: 1 },
+        ],
+        platform: 'grab',
+        discountMode: 'percent',
+        discountValue: 5,
+        adCostBaht: 17.79,
+        includeHiddenCosts: false,
+      },
+      testMenus,
+      testIngredients,
+      testPackaging,
+      settings,
+      hiddenCosts
+    );
+
+    expect(grabOrder.totalUnits).toBe(3);
+    expect(grabOrder.grossSales).toBeCloseTo(135, 2);
+    expect(grabOrder.gpBaseBaht).toBeCloseTo(40.5, 2);
+    expect(grabOrder.gpVatBaht).toBeCloseTo(2.835, 3);
+    expect(grabOrder.gpTotalBaht).toBeCloseTo(43.335, 3);
+    expect(grabOrder.merchantDiscountBaht).toBeCloseTo(6.75, 2);
+    expect(grabOrder.netPayoutToBank).toBeCloseTo(135 - 43.335 - 6.75 - 17.79, 3);
+    // Wonton packaging = 1.92 + 0.28 + 0.26 = 2.46, Wonton raw = 7.80 + 0.99 = 8.79
+    const wontonLine = grabOrder.items.find((i) => i.menuId === 'fried_wonton')!;
+    expect(wontonLine.unitPackagingCost).toBeCloseTo(2.46, 3);
+    expect(wontonLine.unitIngredientCost).toBeCloseTo(8.79, 3);
+    expect(grabOrder.totalShopCost).toBeCloseTo(
+      grabOrder.totalIngredientCost + grabOrder.totalPackagingCost,
+      4
+    );
+    expect(grabOrder.netProfit).toBeCloseTo(
+      grabOrder.netPayoutToBank - grabOrder.totalShopCost,
+      4
+    );
+    expect(grabOrder.missingPriceItems).toContain('น้ำมันทอดรอราคา');
+
+    // 2) Offline order: 0% GP, 10 THB baht discount
+    const offlineOrder = calculateOrderSummary(
+      {
+        lines: [{ menuId: 'fried_wonton', quantity: 2 }],
+        platform: 'offline',
+        discountMode: 'baht',
+        discountValue: 10,
+        adCostBaht: 0,
+        includeHiddenCosts: false,
+      },
+      testMenus,
+      testIngredients,
+      testPackaging,
+      settings,
+      hiddenCosts
+    );
+    expect(offlineOrder.effectiveGpRate).toBe(0);
+    expect(offlineOrder.gpTotalBaht).toBe(0);
+    expect(offlineOrder.grossSales).toBe(90);
+    expect(offlineOrder.netPayoutToBank).toBe(80);
+    expect(offlineOrder.netProfit).toBeCloseTo(80 - (8.79 + 2.46) * 2, 2);
+
+    // 3) ShopeeFood order with custom platform price override (49 THB) and 34.24% GP
+    const shopeeOrder = calculateOrderSummary(
+      {
+        lines: [{ menuId: 'fried_wonton', quantity: 1 }],
+        platform: 'shopeefood',
+        discountMode: 'none',
+        discountValue: 0,
+        adCostBaht: 0,
+        includeHiddenCosts: false,
+      },
+      testMenus,
+      testIngredients,
+      testPackaging,
+      settings,
+      hiddenCosts
+    );
+    expect(shopeeOrder.grossSales).toBe(49);
+    expect(shopeeOrder.effectiveGpRate).toBeCloseTo(0.3424, 4);
+    expect(shopeeOrder.netPayoutToBank).toBeCloseTo(49 * (1 - 0.3424), 3);
+
+    // 4) Empty order
+    const emptyOrder = calculateOrderSummary(
+      {
+        lines: [],
+        platform: 'grab',
+        discountMode: 'percent',
+        discountValue: 10,
+        adCostBaht: 30,
+        includeHiddenCosts: false,
+      },
+      testMenus,
+      testIngredients,
+      testPackaging,
+      settings,
+      hiddenCosts
+    );
+    expect(emptyOrder.totalUnits).toBe(0);
+    expect(emptyOrder.grossSales).toBe(0);
+    expect(emptyOrder.netPayoutToBank).toBe(0);
+    expect(emptyOrder.netProfit).toBe(0);
+    expect(emptyOrder.isLoss).toBe(false);
   });
 });
