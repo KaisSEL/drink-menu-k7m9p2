@@ -401,9 +401,13 @@ export function useAppState(options?: {
           summary = `แก้ขนาดวัตถุดิบ "${name}" เป็น ${patch.packSize} ${current?.packUnit ?? ''}`.trim();
           key = `ing:size:${id}`;
         }
+        const nextPatch: Partial<Ingredient> =
+          patch.packPrice !== undefined && patch.packPrice > 0 && patch.isEstimated === undefined
+            ? { ...patch, isEstimated: false }
+            : patch;
         return {
           ...prev,
-          ingredients: prev.ingredients.map((ing) => (ing.id === id ? { ...ing, ...patch } : ing)),
+          ingredients: prev.ingredients.map((ing) => (ing.id === id ? { ...ing, ...nextPatch } : ing)),
           activityLogs: appendActivity(prev.activityLogs, 'ingredient', summary, key),
         };
       });
@@ -464,9 +468,13 @@ export function useAppState(options?: {
           summary = `${patch.active ? 'เปิดใช้' : 'ปิดใช้'} "${name}"`;
           key = `pkg:active:${id}`;
         }
+        const nextPatch: Partial<PackagingItem> =
+          patch.packPrice !== undefined && patch.packPrice > 0 && patch.isEstimated === undefined
+            ? { ...patch, isEstimated: false }
+            : patch;
         return {
           ...prev,
-          packaging: prev.packaging.map((p) => (p.id === id ? { ...p, ...patch } : p)),
+          packaging: prev.packaging.map((p) => (p.id === id ? { ...p, ...nextPatch } : p)),
           activityLogs: appendActivity(prev.activityLogs, 'packaging', summary, key),
         };
       });

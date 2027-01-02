@@ -172,6 +172,7 @@ export interface CashReturnEntry {
   platform: DeliveryPlatform | 'offline';
   ordersCount: number;
   netReceivedBaht: number;
+  restockCostBaht?: number;
   note?: string;
 }
 

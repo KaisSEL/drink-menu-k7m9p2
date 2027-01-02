@@ -631,6 +631,9 @@ export function calculateBreakEven(
 export interface CashRecoveryResult {
   totalPaid: number;
   totalReturned: number;
+  totalRestockReserve: number;
+  totalRealProfitReturned: number;
+  hasEstimatedRestock: boolean;
   totalLoggedOrders: number;
   remainingToRecover: number;
   netSurplus: number;
@@ -644,7 +647,8 @@ export function calculateCashRecovery(
   equipment: EquipmentItem[],
   cashReturns: CashReturnEntry[],
   avgProfitPerOrder: number,
-  expectedOrdersPerDay: number
+  expectedOrdersPerDay: number,
+  avgCostPerOrder = 0
 ): CashRecoveryResult {
   const totalPaid = equipment.reduce(
     (sum, item) => sum + (item.active ? Math.max(0, item.cost) : 0),
@@ -654,6 +658,26 @@ export function calculateCashRecovery(
     (sum, r) => sum + Math.max(0, r.netReceivedBaht),
     0
   );
+  let totalRestockReserve = 0;
+  let hasEstimatedRestock = false;
+  const safeAvgCost = Math.max(0, avgCostPerOrder || 0);
+  for (const r of cashReturns) {
+    if (
+      typeof r.restockCostBaht === 'number' &&
+      Number.isFinite(r.restockCostBaht) &&
+      r.restockCostBaht >= 0
+    ) {
+      totalRestockReserve += r.restockCostBaht;
+    } else {
+      const est = Math.max(0, r.ordersCount) * safeAvgCost;
+      totalRestockReserve += est;
+      if (r.ordersCount > 0 && safeAvgCost > 0) {
+        hasEstimatedRestock = true;
+      }
+    }
+  }
+  const totalRealProfitReturned = totalReturned - totalRestockReserve;
+
   const totalLoggedOrders = cashReturns.reduce(
     (sum, r) => sum + Math.max(0, r.ordersCount),
     0
@@ -679,6 +703,9 @@ export function calculateCashRecovery(
   return {
     totalPaid,
     totalReturned,
+    totalRestockReserve,
+    totalRealProfitReturned,
+    hasEstimatedRestock,
     totalLoggedOrders,
     remainingToRecover,
     netSurplus,

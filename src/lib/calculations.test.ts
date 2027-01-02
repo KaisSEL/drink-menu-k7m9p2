@@ -983,4 +983,80 @@ describe('Phase 3 Operations — Makro Shopping List, Daily P&L Tracker & Export
     expect(emptyOrder.netProfit).toBe(0);
     expect(emptyOrder.isLoss).toBe(false);
   });
+
+  it('splits real cash returned into 2 wallets (restock reserve vs real net profit)', () => {
+    const bills = [
+      { id: 'b1', name: 'บิลแม็คโคร', cost: 1730.75, category: 'บิลแม็คโคร', active: true },
+    ];
+
+    // 1) Exact restockCostBaht logged from Order Builder
+    const exact = calculateCashRecovery(
+      bills,
+      [
+        {
+          id: 'r1',
+          date: '2027-01-02',
+          platform: 'grab',
+          ordersCount: 1,
+          netReceivedBaht: 82.21,
+          restockCostBaht: 48.0,
+        },
+      ],
+      15,
+      20,
+      18
+    );
+    expect(exact.totalRestockReserve).toBeCloseTo(48.0, 2);
+    expect(exact.totalRealProfitReturned).toBeCloseTo(34.21, 2);
+    expect(exact.hasEstimatedRestock).toBe(false);
+
+    // 2) Mixed: one exact entry + one manual summary entry (falls back to ordersCount * avgCostPerOrder)
+    const mixed = calculateCashRecovery(
+      bills,
+      [
+        {
+          id: 'r1',
+          date: '2027-01-02',
+          platform: 'grab',
+          ordersCount: 1,
+          netReceivedBaht: 82.21,
+          restockCostBaht: 48.0,
+        },
+        {
+          id: 'r2',
+          date: '2027-01-02',
+          platform: 'grab',
+          ordersCount: 2,
+          netReceivedBaht: 60.0,
+        },
+      ],
+      15,
+      20,
+      18
+    );
+    expect(mixed.totalReturned).toBeCloseTo(142.21, 2);
+    expect(mixed.totalRestockReserve).toBeCloseTo(48.0 + 36.0, 2);
+    expect(mixed.totalRealProfitReturned).toBeCloseTo(142.21 - 84.0, 2);
+    expect(mixed.hasEstimatedRestock).toBe(true);
+
+    // 3) Loss-making ad order (0 THB payout, 18 THB restock cost eaten)
+    const loss = calculateCashRecovery(
+      bills,
+      [
+        {
+          id: 'r3',
+          date: '2027-01-02',
+          platform: 'grab',
+          ordersCount: 1,
+          netReceivedBaht: 0,
+          restockCostBaht: 18,
+        },
+      ],
+      15,
+      20,
+      18
+    );
+    expect(loss.totalRestockReserve).toBe(18);
+    expect(loss.totalRealProfitReturned).toBe(-18);
+  });
 });

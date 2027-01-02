@@ -175,6 +175,7 @@ export function SimpleModeView({
   const [newReturnPlatform, setNewReturnPlatform] = useState<DeliveryPlatform | 'offline'>('grab');
   const [newReturnOrders, setNewReturnOrders] = useState<string>('1');
   const [newReturnBaht, setNewReturnBaht] = useState<string>('');
+  const [newReturnRestockBaht, setNewReturnRestockBaht] = useState<string>('');
   const [newReturnNote, setNewReturnNote] = useState<string>('');
 
   const [newExpenseName, setNewExpenseName] = useState<string>('');
@@ -227,9 +228,16 @@ export function SimpleModeView({
         equipment,
         cashReturns,
         weighted.avgActiveProfit,
-        hiddenCosts.expectedCupsPerDay
+        hiddenCosts.expectedCupsPerDay,
+        weighted.avgActiveCost
       ),
-    [equipment, cashReturns, weighted.avgActiveProfit, hiddenCosts.expectedCupsPerDay]
+    [
+      equipment,
+      cashReturns,
+      weighted.avgActiveProfit,
+      hiddenCosts.expectedCupsPerDay,
+      weighted.avgActiveCost,
+    ]
   );
 
   const ingredientMap = useMemo(
@@ -2689,6 +2697,94 @@ export function SimpleModeView({
                   />
                 </div>
               </div>
+
+              {/* 2-Wallet Split Panel: Restock Reserve vs Real Net Profit */}
+              <div className="space-y-3 rounded-2xl border-2 border-slate-200 bg-slate-50/80 p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-base font-black text-slate-950 sm:text-lg">
+                      🏦 แยก 2 กระเป๋าจากเงินที่โอนเข้าบัญชีจริง (ไม่ให้เงินซื้อของปนกำไร)
+                    </h3>
+                    <p className="text-xs font-semibold text-slate-600">
+                      ทุกบาทที่ Grab/แอปโอนเข้ามา ระบบแยกให้ชัดเลยว่าก้อนไหนต้องเก็บไว้ซื้อของเติม ก้อนไหนคือกำไรจริง
+                    </p>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div className="rounded-2xl border-2 border-amber-300 bg-amber-50/90 p-4">
+                    <div className="text-xs font-extrabold text-amber-900 sm:text-sm">
+                      🛒 กระเป๋าที่ 1: กันเก็บไว้ซื้อของเดิมมาเติม
+                    </div>
+                    <div className="mt-1 text-2xl font-black tracking-tight text-amber-950 tabular-nums sm:text-3xl">
+                      {cashRecovery.totalRestockReserve.toLocaleString(undefined, {
+                        minimumFractionDigits: 0,
+                        maximumFractionDigits: 2,
+                      })}{' '}
+                      บ.
+                    </div>
+                    <div className="mt-1 text-xs font-semibold text-amber-900/80">
+                      ห้ามเอาไปใช้ส่วนตัว — เก็บไว้ซื้อวัตถุดิบ แก้ว กล่อง ถุง รอบถัดไป (ไม่ต้องควักเงินใหม่!)
+                    </div>
+                  </div>
+
+                  <div
+                    className={`rounded-2xl border-2 p-4 ${
+                      cashRecovery.totalRealProfitReturned >= 0
+                        ? 'border-emerald-300 bg-emerald-50/90'
+                        : 'border-rose-300 bg-rose-50/90'
+                    }`}
+                  >
+                    <div
+                      className={`text-xs font-extrabold sm:text-sm ${
+                        cashRecovery.totalRealProfitReturned >= 0
+                          ? 'text-emerald-900'
+                          : 'text-rose-900'
+                      }`}
+                    >
+                      💵 กระเป๋าที่ 2: กำไรสุทธิเข้ากระเป๋าจริง (เหลือกิน / คืนทุนจริง)
+                    </div>
+                    <div
+                      className={`mt-1 text-2xl font-black tracking-tight tabular-nums sm:text-3xl ${
+                        cashRecovery.totalRealProfitReturned >= 0
+                          ? 'text-emerald-700'
+                          : 'text-rose-700'
+                      }`}
+                    >
+                      {cashRecovery.totalRealProfitReturned >= 0 ? '+' : ''}
+                      {cashRecovery.totalRealProfitReturned.toLocaleString(undefined, {
+                        minimumFractionDigits: 0,
+                        maximumFractionDigits: 2,
+                      })}{' '}
+                      บ.
+                    </div>
+                    <div
+                      className={`mt-1 text-xs font-semibold ${
+                        cashRecovery.totalRealProfitReturned >= 0
+                          ? 'text-emerald-900/80'
+                          : 'text-rose-900/85'
+                      }`}
+                    >
+                      {cashRecovery.totalRealProfitReturned >= 0
+                        ? 'เงินส่วนเกินหลังหักค่าซื้อของเดิมกลับมาเติมครบแล้ว'
+                        : '⚠️ กำไรติดลบ (อาจโดนค่าแอด/ส่วนลดกินเข้าเนื้อเงินซื้อของเติม!)'}
+                    </div>
+                  </div>
+                </div>
+
+                {cashReturns.length === 0 ? (
+                  <p className="text-xs font-semibold text-slate-600">
+                    💡 ลองจัดบิลและกดบันทึกจากแท็บ <strong className="text-slate-900">🧾 จัดบิลออเดอร์</strong> หรือกรอกยอดโอนด้านล่าง ระบบจะแยก 2 กระเป๋าให้ทันทีโดยอัตโนมัติครับ
+                  </p>
+                ) : (
+                  cashRecovery.hasEstimatedRestock && (
+                    <p className="text-xs font-medium text-slate-600 tabular-nums">
+                      *บางรายการกรอกแบบสรุปรวม จึงประมาณค่าซื้อของเติมจากต้นทุนเฉลี่ย{' '}
+                      {weighted.avgActiveCost.toFixed(2)} บ./ออเดอร์ (ถ้าบันทึกจากแท็บ &ldquo;จัดบิลออเดอร์&rdquo; จะหักต้นทุนเป๊ะตามเมนูจริง)
+                    </p>
+                  )
+                )}
+              </div>
             </section>
 
             {/* Section A: Log Real Cash Returned from Delivery Apps */}
@@ -2713,15 +2809,23 @@ export function SimpleModeView({
                     e.preventDefault();
                     const baht = Number(newReturnBaht);
                     if (!baht || baht <= 0) return;
+                    const parsedRestock =
+                      newReturnRestockBaht.trim() !== '' &&
+                      Number.isFinite(Number(newReturnRestockBaht)) &&
+                      Number(newReturnRestockBaht) >= 0
+                        ? Number(newReturnRestockBaht)
+                        : undefined;
                     onAddCashReturn({
                       id: `ret_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
                       date: newReturnDate || todayStr,
                       platform: newReturnPlatform,
                       ordersCount: Math.max(0, Math.round(Number(newReturnOrders) || 0)),
                       netReceivedBaht: baht,
+                      restockCostBaht: parsedRestock,
                       note: newReturnNote.trim() || undefined,
                     });
                     setNewReturnBaht('');
+                    setNewReturnRestockBaht('');
                     setNewReturnNote('');
                   }}
                   className="grid grid-cols-1 gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs sm:grid-cols-12 sm:items-end"
@@ -2760,8 +2864,8 @@ export function SimpleModeView({
                       className="mt-1 w-full rounded-xl border border-slate-300 bg-slate-50/50 px-3 py-2 text-right text-base font-black text-slate-950 tabular-nums focus:border-emerald-500 focus:bg-white focus:outline-none"
                     />
                   </label>
-                  <label className="sm:col-span-3">
-                    <span className="text-xs font-bold text-slate-600">เงินเข้าบัญชีจริง (บาท)</span>
+                  <label className="sm:col-span-2">
+                    <span className="text-xs font-bold text-slate-600">เงินเข้าจริง (บ.)</span>
                     <input
                       type="number"
                       min={0}
@@ -2773,13 +2877,25 @@ export function SimpleModeView({
                       className="mt-1 w-full rounded-xl border border-emerald-400 bg-emerald-50/40 px-3 py-2 text-right text-base font-black text-slate-950 tabular-nums focus:border-emerald-600 focus:bg-white focus:outline-none"
                     />
                   </label>
-                  <div className="sm:col-span-3">
+                  <label className="sm:col-span-2">
+                    <span className="text-xs font-bold text-amber-800">กันซื้อของเติม (บ.)</span>
+                    <input
+                      type="number"
+                      min={0}
+                      step={0.01}
+                      placeholder="เว้น=คิดเฉลี่ย"
+                      value={newReturnRestockBaht}
+                      onChange={(e) => setNewReturnRestockBaht(e.target.value)}
+                      className="mt-1 w-full rounded-xl border border-amber-300 bg-amber-50/40 px-3 py-2 text-right text-base font-black text-slate-950 placeholder:text-xs placeholder:font-semibold tabular-nums focus:border-amber-500 focus:bg-white focus:outline-none"
+                    />
+                  </label>
+                  <div className="sm:col-span-2">
                     <button
                       type="submit"
-                      className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-extrabold text-white shadow-xs hover:bg-emerald-700"
+                      className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-2.5 text-sm font-extrabold text-white shadow-xs hover:bg-emerald-700"
                     >
                       <Plus className="h-4 w-4" />
-                      บันทึกเงินเข้า
+                      บันทึก
                     </button>
                   </div>
                   <label className="sm:col-span-12">
@@ -2821,6 +2937,24 @@ export function SimpleModeView({
                         {entry.ordersCount > 0 && (
                           <span className="text-xs font-bold text-slate-600 tabular-nums">
                             {entry.ordersCount} ออเดอร์
+                          </span>
+                        )}
+                        {typeof entry.restockCostBaht === 'number' && (
+                          <span className="inline-flex flex-wrap items-center gap-1 text-[11px] font-bold tabular-nums">
+                            <span className="rounded-md bg-amber-100 px-1.5 py-0.5 text-amber-900">
+                              🛒 กันเติมของ {entry.restockCostBaht.toFixed(2)} บ.
+                            </span>
+                            <span
+                              className={`rounded-md px-1.5 py-0.5 ${
+                                entry.netReceivedBaht - entry.restockCostBaht >= 0
+                                  ? 'bg-emerald-100 text-emerald-900'
+                                  : 'bg-rose-100 text-rose-900'
+                              }`}
+                            >
+                              💵 กำไร{' '}
+                              {entry.netReceivedBaht - entry.restockCostBaht >= 0 ? '+' : ''}
+                              {(entry.netReceivedBaht - entry.restockCostBaht).toFixed(2)} บ.
+                            </span>
                           </span>
                         )}
                         {entry.note && (

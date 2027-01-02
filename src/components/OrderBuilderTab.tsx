@@ -293,6 +293,7 @@ export function OrderBuilderTab({
       platform: channel,
       ordersCount: 1,
       netReceivedBaht: effectivePayoutToSave,
+      restockCostBaht: Number(summary.totalShopCost.toFixed(2)),
       note: `${notePrefix}${effectiveNoteToSave.trim()}`.trim() || undefined,
     });
 
@@ -929,6 +930,33 @@ export function OrderBuilderTab({
                     </div>
                   </div>
 
+                  {/* 2-Pocket Split Mini Strip */}
+                  <div className="mt-2.5 grid grid-cols-2 gap-2 text-left">
+                    <div className="rounded-xl border border-amber-300 bg-amber-50/90 px-3 py-2 text-amber-950">
+                      <div className="text-[11px] font-extrabold text-amber-900">
+                        🛒 กันไว้ซื้อของเติม
+                      </div>
+                      <div className="text-base font-black tabular-nums">
+                        {summary.totalShopCost.toFixed(2)} บ.
+                      </div>
+                    </div>
+                    <div
+                      className={`rounded-xl border px-3 py-2 ${
+                        summary.netProfit >= 0
+                          ? 'border-emerald-300 bg-emerald-100/80 text-emerald-950'
+                          : 'border-rose-300 bg-rose-100/80 text-rose-950'
+                      }`}
+                    >
+                      <div className="text-[11px] font-extrabold">
+                        💵 กำไรเข้ากระเป๋าจริง
+                      </div>
+                      <div className="text-base font-black tabular-nums">
+                        {summary.netProfit >= 0 ? '+' : ''}
+                        {summary.netProfit.toFixed(2)} บ.
+                      </div>
+                    </div>
+                  </div>
+
                   {summary.missingPriceItems.length > 0 && (
                     <button
                       type="button"
@@ -1196,6 +1224,24 @@ export function OrderBuilderTab({
                   {entry.ordersCount > 0 && (
                     <span className="text-xs font-bold text-slate-600 tabular-nums">
                       {entry.ordersCount} ออเดอร์
+                    </span>
+                  )}
+                  {typeof entry.restockCostBaht === 'number' && (
+                    <span className="inline-flex flex-wrap items-center gap-1 text-[11px] font-bold tabular-nums">
+                      <span className="rounded-md bg-amber-100 px-1.5 py-0.5 text-amber-900">
+                        🛒 กันเติมของ {entry.restockCostBaht.toFixed(2)} บ.
+                      </span>
+                      <span
+                        className={`rounded-md px-1.5 py-0.5 ${
+                          entry.netReceivedBaht - entry.restockCostBaht >= 0
+                            ? 'bg-emerald-100 text-emerald-900'
+                            : 'bg-rose-100 text-rose-900'
+                        }`}
+                      >
+                        💵 กำไรจริง{' '}
+                        {entry.netReceivedBaht - entry.restockCostBaht >= 0 ? '+' : ''}
+                        {(entry.netReceivedBaht - entry.restockCostBaht).toFixed(2)} บ.
+                      </span>
                     </span>
                   )}
                   {entry.note && (
